@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ACCOUNTS_IDLE_EXPIRY_KEY,
@@ -31,8 +31,6 @@ import { matchesLearnerSearch } from "../learnerSearch";
 import { formatMoneyInput, normalizeMoneyInput } from "../moneyInput";
 import "../AccountsPortal.css";
 
-const currentYear = new Date().getFullYear();
-const defaultTerm = new Date().getMonth() >= 8 ? "Term 3" : new Date().getMonth() >= 4 ? "Term 2" : "Term 1";
 const moneyFormatter = new Intl.NumberFormat("en-UG", {
   style: "currency",
   currency: "UGX",
@@ -95,7 +93,9 @@ export default function AccountsDashboard() {
     .map((part) => part.slice(0, 1).toUpperCase())
     .join("") || "B";
   const [meta, setMeta] = useState({ classes: [], terms: ["Term 1", "Term 2", "Term 3"] });
-  const [filters, setFilters] = useState({ classLevel: "", stream: "", term: defaultTerm, year: currentYear });
+  const [filters, setFilters] = useState({ classLevel: "", stream: "", term: "", year: "" });
+  const [calendarPeriod, setCalendarPeriod] = useState(null);
+  const activePeriodKeyRef = useRef("");
   const [rows, setRows] = useState([]);
   const [feeForm, setFeeForm] = useState({ day: "", boarding: "" });
   const [feeConfigured, setFeeConfigured] = useState(false);
@@ -117,30 +117,76 @@ export default function AccountsDashboard() {
     if (!getAccountsToken()) navigate("/ark/accounts-login", { replace: true });
   }, [navigate]);
 
-  useEffect(() => {
-    let active = true;
-    accountsRequest("/meta")
-      .then((body) => {
-        if (!active) return;
-        setMeta(body);
+  const loadMeta = useCallback(async ({ announcePeriodChange = true } = {}) => {
+    try {
+      const body = await accountsRequest("/meta");
+      const nextPeriod = body.current_period;
+      if (!nextPeriod?.term || !nextPeriod?.year) {
+        throw new Error("The Admin Dashboard school calendar is not ready.");
+      }
+
+      const nextPeriodKey = `${nextPeriod.year}|${nextPeriod.term}`;
+      const previousPeriodKey = activePeriodKeyRef.current;
+      activePeriodKeyRef.current = nextPeriodKey;
+      setMeta(body);
+      setCalendarPeriod(nextPeriod);
+      setFilters((current) => {
         const firstClass = body.classes?.[0];
-        setFilters((current) => ({
-          ...current,
-          classLevel: current.classLevel || firstClass?.class_level || "",
-          stream: current.stream || firstClass?.streams?.[0] || "",
-        }));
-      })
-      .catch((error) => {
-        if (error.status === 401 || error.status === 403) {
-          clearAccountsAuth();
-          navigate("/ark/accounts-login", { replace: true });
-          return;
+        const selectedClass = body.classes?.find((item) => item.class_level === current.classLevel);
+        const classLevel = selectedClass?.class_level || firstClass?.class_level || "";
+        const streams = selectedClass?.streams || firstClass?.streams || [];
+        const stream = streams.includes(current.stream) ? current.stream : streams[0] || "";
+        if (
+          current.classLevel === classLevel &&
+          current.stream === stream &&
+          current.term === nextPeriod.term &&
+          Number(current.year) === Number(nextPeriod.year)
+        ) {
+          return current;
         }
-        setNotice({ type: "error", text: error.message });
-      })
-      .finally(() => active && setLoadingMeta(false));
-    return () => { active = false; };
+        return {
+          ...current,
+          classLevel,
+          stream,
+          term: nextPeriod.term,
+          year: Number(nextPeriod.year),
+        };
+      });
+
+      if (previousPeriodKey && previousPeriodKey !== nextPeriodKey) {
+        setRows([]);
+        setDirtyIds([]);
+        setFeeForm({ day: "", boarding: "" });
+        setFeeConfigured(false);
+        setSummaryRefreshKey((current) => current + 1);
+        if (announcePeriodChange) {
+          setNotice({
+            type: "info",
+            text: `The school calendar moved to ${nextPeriod.term} ${nextPeriod.year}. A new Accounts ledger is now open.`,
+          });
+        }
+      }
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        clearAccountsAuth();
+        navigate("/ark/accounts-login", { replace: true });
+        return;
+      }
+      setNotice({ type: "error", text: error.message });
+    } finally {
+      setLoadingMeta(false);
+    }
   }, [navigate]);
+
+  useEffect(() => {
+    loadMeta({ announcePeriodChange: false });
+    const intervalId = window.setInterval(loadMeta, 60_000);
+    window.addEventListener("focus", loadMeta);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", loadMeta);
+    };
+  }, [loadMeta]);
 
   const classStreams = useMemo(
     () => meta.classes.find((item) => item.class_level === filters.classLevel)?.streams || [],
@@ -224,6 +270,10 @@ export default function AccountsDashboard() {
       setFeeConfigured(true);
       setNotice({ type: "success", text: `${filters.classLevel} ${filters.stream} fee setup saved.` });
     } catch (error) {
+      if (error.code === "ACCOUNTS_PERIOD_CHANGED") {
+        await loadMeta();
+        return;
+      }
       setNotice({ type: "error", text: error.message });
     } finally {
       setSavingFees(false);
@@ -257,6 +307,10 @@ export default function AccountsDashboard() {
       await loadRegister();
       setSummaryRefreshKey((current) => current + 1);
     } catch (error) {
+      if (error.code === "ACCOUNTS_PERIOD_CHANGED") {
+        await loadMeta();
+        return;
+      }
       setNotice({ type: "error", text: error.message });
     } finally {
       setSavingPayments(false);
@@ -348,7 +402,9 @@ export default function AccountsDashboard() {
                 ? `${filters.term} ${filters.year} tracker`
               : activeView === "audit"
                 ? "Activity log"
-                : "Choose section"}
+                : calendarPeriod
+                  ? `${calendarPeriod.term} ${calendarPeriod.year}`
+                  : "Loading calendar"}
           </div>
         </section>
 
@@ -358,7 +414,11 @@ export default function AccountsDashboard() {
           refreshKey={summaryRefreshKey}
         />
 
-        <AccountsRecentTransactions refreshKey={summaryRefreshKey} />
+        <AccountsRecentTransactions
+          term={filters.term}
+          year={filters.year}
+          refreshKey={summaryRefreshKey}
+        />
 
         <AccountsPortalNav
           activeView={activeView}
@@ -379,10 +439,11 @@ export default function AccountsDashboard() {
               <label><span>Stream</span><select value={filters.stream} disabled={!classStreams.length} onChange={(e) => updateFilter("stream", e.target.value)}>
                 {classStreams.map((stream) => <option key={stream} value={stream}>{stream}</option>)}
               </select></label>
-              <label><span>Term</span><select value={filters.term} onChange={(e) => updateFilter("term", e.target.value)}>
-                {meta.terms.map((term) => <option key={term} value={term}>{term}</option>)}
-              </select></label>
-              <label><span>Year</span><input type="number" min="2020" max="2100" value={filters.year} onChange={(e) => updateFilter("year", e.target.value)} /></label>
+              <div className="accounts-calendar-scope">
+                <span>School calendar</span>
+                <strong>{filters.term || "Loading"} {filters.year || ""}</strong>
+                <small>{calendarPeriod?.calendar_status || "Calendar controlled"}</small>
+              </div>
             </section>
 
             {notice.text ? <div className={`accounts-notice is-${notice.type}`} role="status">{notice.text}</div> : null}
@@ -533,9 +594,7 @@ export default function AccountsDashboard() {
         ) : activeView === "tracker" && isOwner ? (
           <AccountsFeesUpdateTracker
             filters={filters}
-            terms={meta.terms}
             refreshKey={summaryRefreshKey}
-            onPeriodChange={updateFilter}
             onSelectLearner={setSelectedLearner}
           />
         ) : activeView === "insights" ? (
@@ -546,14 +605,15 @@ export default function AccountsDashboard() {
               <p>Live collections, balances, corrections and finance-team activity in one place.</p>
             </div>
             <div className="accounts-insights-grid">
-              <AccountsTodayCollections refreshKey={summaryRefreshKey} />
-              <AccountsBursarActivitySummary refreshKey={summaryRefreshKey} />
+              <AccountsTodayCollections filters={filters} refreshKey={summaryRefreshKey} />
+              <AccountsBursarActivitySummary filters={filters} refreshKey={summaryRefreshKey} />
               <AccountsOutstandingBalances
                 filters={filters}
                 refreshKey={summaryRefreshKey}
                 onSelectLearner={setSelectedLearner}
               />
               <AccountsCorrectionAlerts
+                filters={filters}
                 refreshKey={summaryRefreshKey}
                 onSelectLearner={(learner) => setSelectedLearner({ ...learner, id: learner.learner_id })}
               />

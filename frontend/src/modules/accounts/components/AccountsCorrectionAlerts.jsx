@@ -20,19 +20,23 @@ const formatTimestamp = (value) => {
   });
 };
 
-export default function AccountsCorrectionAlerts({ refreshKey = 0, onSelectLearner }) {
+export default function AccountsCorrectionAlerts({ filters, refreshKey = 0, onSelectLearner }) {
   const [corrections, setCorrections] = useState([]);
   const [error, setError] = useState("");
+  const term = filters?.term;
+  const year = filters?.year;
 
   const loadCorrections = useCallback(async () => {
+    if (!term || !year) return;
     try {
-      const body = await accountsRequest("/insights/corrections");
+      const params = new URLSearchParams({ term, year: String(year) });
+      const body = await accountsRequest(`/insights/corrections?${params.toString()}`);
       setCorrections(Array.isArray(body?.corrections) ? body.corrections : []);
       setError("");
     } catch (requestError) {
       setError(requestError.message);
     }
-  }, []);
+  }, [term, year]);
 
   useEffect(() => {
     const initialTimer = window.setTimeout(loadCorrections, 0);

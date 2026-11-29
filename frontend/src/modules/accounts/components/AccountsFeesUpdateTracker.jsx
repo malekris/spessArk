@@ -20,7 +20,7 @@ const formatUpdateTime = (value) => {
   });
 };
 
-export default function AccountsFeesUpdateTracker({ filters, terms = [], refreshKey = 0, onPeriodChange, onSelectLearner }) {
+export default function AccountsFeesUpdateTracker({ filters, refreshKey = 0, onSelectLearner }) {
   const [data, setData] = useState({ classes: [], summary: {} });
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -85,11 +85,10 @@ export default function AccountsFeesUpdateTracker({ filters, terms = [], refresh
           <strong>{filters.term} {filters.year}</strong>
           <span>Open a class, then a stream, to review every learner.</span>
         </div>
-        <div className="accounts-tracker-period">
-          <label><span>Term</span><select value={filters.term} onChange={(event) => onPeriodChange?.("term", event.target.value)}>
-            {terms.map((term) => <option key={term} value={term}>{term}</option>)}
-          </select></label>
-          <label><span>Year</span><input type="number" min="2020" max="2100" value={filters.year} onChange={(event) => onPeriodChange?.("year", event.target.value)} /></label>
+        <div className="accounts-tracker-period is-calendar-locked">
+          <span>School calendar</span>
+          <strong>{filters.term} {filters.year}</strong>
+          <small>Changes automatically with the Admin Dashboard calendar</small>
         </div>
         <div className="accounts-tracker-filter" role="group" aria-label="Filter learner update status">
           {[

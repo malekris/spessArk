@@ -18,19 +18,23 @@ const formatTime = (value) => {
   });
 };
 
-export default function AccountsBursarActivitySummary({ refreshKey = 0 }) {
+export default function AccountsBursarActivitySummary({ filters, refreshKey = 0 }) {
   const [staff, setStaff] = useState([]);
   const [error, setError] = useState("");
+  const term = filters?.term;
+  const year = filters?.year;
 
   const loadActivity = useCallback(async () => {
+    if (!term || !year) return;
     try {
-      const body = await accountsRequest("/insights/bursar-activity");
+      const params = new URLSearchParams({ term, year: String(year) });
+      const body = await accountsRequest(`/insights/bursar-activity?${params.toString()}`);
       setStaff(Array.isArray(body?.staff) ? body.staff : []);
       setError("");
     } catch (requestError) {
       setError(requestError.message);
     }
-  }, []);
+  }, [term, year]);
 
   useEffect(() => {
     const initialTimer = window.setTimeout(loadActivity, 0);

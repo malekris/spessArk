@@ -18,6 +18,7 @@ import {
   isAccountsAvatarStorageReady,
   uploadAccountsAvatar,
 } from "../../services/accountsAvatarStorage.js";
+import { readAccountsCalendarPeriod } from "../../services/accountsCalendarPeriodService.js";
 import {
   ACCOUNTS_CLASSES,
   ACCOUNTS_TERMS,
@@ -308,12 +309,24 @@ function parseScope(query = {}) {
   return { classLevel, stream, term, year };
 }
 
-function parseInsightPeriod(query = {}) {
-  const term = normalizeAccountsTerm(query.term);
-  const year = Number(query.year);
-  if (!term || !Number.isInteger(year) || year < 2020 || year > 2100) return null;
-  return { term, year };
+const accountsPeriodMatches = (requested, current) =>
+  requested?.term === current?.term && Number(requested?.year) === Number(current?.year);
+
+async function loadCurrentAccountsPeriod(connection = pool) {
+  const period = await readAccountsCalendarPeriod(connection);
+  if (!period) {
+    const error = new Error("The school calendar is not ready for SPESS Accounts");
+    error.code = "ACCOUNTS_CALENDAR_NOT_READY";
+    throw error;
+  }
+  return period;
 }
+
+const sendAccountsPeriodChanged = (res, currentPeriod) => res.status(409).json({
+  code: "ACCOUNTS_PERIOD_CHANGED",
+  message: `The school calendar is now on ${currentPeriod.term} ${currentPeriod.year}. Refreshing the Accounts workspace is required.`,
+  current_period: currentPeriod,
+});
 
 function getKampalaDayEpochRange(now = new Date()) {
   const parts = Object.fromEntries(
@@ -896,6 +909,7 @@ router.get("/audit", requireAccountsOwner, async (req, res) => {
 router.get("/meta", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
     const [rows] = await pool.query(`
       SELECT class_level, stream
       FROM (
@@ -920,7 +934,7 @@ router.get("/meta", async (_req, res) => {
         .map((row) => row.stream),
     })).filter((item) => item.streams.length > 0);
 
-    return res.json({ classes, terms: ACCOUNTS_TERMS });
+    return res.json({ classes, terms: ACCOUNTS_TERMS, current_period: currentPeriod });
   } catch (error) {
     console.error("Accounts metadata error:", error);
     return res.status(500).json({ message: "Failed to load the Accounts register" });
@@ -928,14 +942,11 @@ router.get("/meta", async (_req, res) => {
 });
 
 router.get("/funds-summary", async (req, res) => {
-  const term = normalizeAccountsTerm(req.query?.term);
-  const year = Number(req.query?.year);
-  if (!term || !Number.isInteger(year) || year < 2020 || year > 2100) {
-    return res.status(400).json({ message: "Choose a valid term and year" });
-  }
-
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const term = currentPeriod.term;
+    const year = currentPeriod.year;
     const [[summary]] = await pool.query(
       `SELECT
          COALESCE(SUM(COALESCE(amount_paid, 0)), 0) AS totalCollected,
@@ -958,6 +969,7 @@ router.get("/funds-summary", async (req, res) => {
       recorded_entries: Number(summary?.recordedEntries || 0),
       not_paid_entries: Number(summary?.notPaidEntries || 0),
       updated_at: summary?.updatedAt || null,
+      current_period: currentPeriod,
     });
   } catch (error) {
     console.error("Accounts funds summary error:", error);
@@ -968,6 +980,7 @@ router.get("/funds-summary", async (req, res) => {
 router.get("/recent-transactions", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
     res.set("Cache-Control", "private, no-store");
 
     const [rows] = await pool.query(`
@@ -975,11 +988,12 @@ router.get("/recent-transactions", async (_req, res) => {
       FROM (
         ${PAYMENT_ACTIVITY_SOURCE_SQL}
       ) recent
+      WHERE academic_year = ? AND term = ?
       ORDER BY created_at DESC, id DESC
       LIMIT 5
-    `);
+    `, [currentPeriod.year, currentPeriod.term]);
 
-    return res.json({ transactions: rows || [] });
+    return res.json({ transactions: rows || [], current_period: currentPeriod });
   } catch (error) {
     console.error("Accounts recent transactions error:", error);
     return res.status(500).json({ message: "Failed to load recent transactions" });
@@ -989,6 +1003,7 @@ router.get("/recent-transactions", async (_req, res) => {
 router.get("/insights/today", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
     res.set("Cache-Control", "private, no-store");
     const { startEpoch, endEpoch } = getKampalaDayEpochRange();
     const [[summary]] = await pool.query(
@@ -1000,8 +1015,9 @@ router.get("/insights/today", async (_req, res) => {
          SUM(CASE WHEN transaction_type IN ('payment_corrected','payment_cleared') THEN 1 ELSE 0 END) AS corrections,
          MAX(created_at) AS latest_at
        FROM (${PAYMENT_ACTIVITY_SOURCE_SQL}) activity
-       WHERE UNIX_TIMESTAMP(created_at) >= ? AND UNIX_TIMESTAMP(created_at) < ?`,
-      [startEpoch, endEpoch]
+       WHERE academic_year = ? AND term = ?
+         AND UNIX_TIMESTAMP(created_at) >= ? AND UNIX_TIMESTAMP(created_at) < ?`,
+      [currentPeriod.year, currentPeriod.term, startEpoch, endEpoch]
     );
 
     return res.json({
@@ -1011,6 +1027,7 @@ router.get("/insights/today", async (_req, res) => {
       hostel_collected: Number(summary?.hostel_collected || 0),
       corrections: Number(summary?.corrections || 0),
       latest_at: summary?.latest_at || null,
+      current_period: currentPeriod,
     });
   } catch (error) {
     console.error("Accounts today collections error:", error);
@@ -1019,29 +1036,27 @@ router.get("/insights/today", async (_req, res) => {
 });
 
 router.get("/insights/outstanding", async (req, res) => {
-  const period = parseInsightPeriod(req.query);
-  if (!period) return res.status(400).json({ message: "Choose a valid term and year" });
-
   const classLevel = normalizeAccountsClass(req.query?.class_level);
   const stream = String(req.query?.stream || "").trim();
   const search = String(req.query?.search || "").trim().slice(0, 80);
-  const conditions = ["academic_year = ?", "term = ?", "expected_amount_snapshot > COALESCE(amount_paid, 0)"];
-  const params = [period.year, period.term];
-  if (classLevel) {
-    conditions.push("class_level_snapshot = ?");
-    params.push(classLevel);
-  }
-  if (stream) {
-    conditions.push("LOWER(stream_snapshot) = LOWER(?)");
-    params.push(stream);
-  }
-  if (search) {
-    conditions.push("learner_name_snapshot LIKE ?");
-    params.push(`%${search}%`);
-  }
 
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const conditions = ["academic_year = ?", "term = ?", "expected_amount_snapshot > COALESCE(amount_paid, 0)"];
+    const params = [currentPeriod.year, currentPeriod.term];
+    if (classLevel) {
+      conditions.push("class_level_snapshot = ?");
+      params.push(classLevel);
+    }
+    if (stream) {
+      conditions.push("LOWER(stream_snapshot) = LOWER(?)");
+      params.push(stream);
+    }
+    if (search) {
+      conditions.push("learner_name_snapshot LIKE ?");
+      params.push(`%${search}%`);
+    }
     res.set("Cache-Control", "private, no-store");
     const [rows] = await pool.query(
       `SELECT
@@ -1070,6 +1085,7 @@ router.get("/insights/outstanding", async (req, res) => {
         learners: Number(rows?.[0]?.total_learners || 0),
         total_balance: Number(rows?.[0]?.total_balance || 0),
       },
+      current_period: currentPeriod,
     });
   } catch (error) {
     console.error("Accounts outstanding balances error:", error);
@@ -1078,29 +1094,27 @@ router.get("/insights/outstanding", async (req, res) => {
 });
 
 router.get("/transactions", async (req, res) => {
-  const period = parseInsightPeriod(req.query);
-  if (!period) return res.status(400).json({ message: "Choose a valid term and year" });
-
   const search = String(req.query?.search || "").trim().slice(0, 80);
   const classLevel = normalizeAccountsClass(req.query?.class_level);
   const stream = String(req.query?.stream || "").trim();
-  const conditions = ["academic_year = ?", "term = ?"];
-  const params = [period.year, period.term];
-  if (search) {
-    conditions.push("(learner_name LIKE ? OR recorded_by_name LIKE ?)");
-    params.push(`%${search}%`, `%${search}%`);
-  }
-  if (classLevel) {
-    conditions.push("class_level = ?");
-    params.push(classLevel);
-  }
-  if (stream) {
-    conditions.push("LOWER(stream) = LOWER(?)");
-    params.push(stream);
-  }
 
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const conditions = ["academic_year = ?", "term = ?"];
+    const params = [currentPeriod.year, currentPeriod.term];
+    if (search) {
+      conditions.push("(learner_name LIKE ? OR recorded_by_name LIKE ?)");
+      params.push(`%${search}%`, `%${search}%`);
+    }
+    if (classLevel) {
+      conditions.push("class_level = ?");
+      params.push(classLevel);
+    }
+    if (stream) {
+      conditions.push("LOWER(stream) = LOWER(?)");
+      params.push(stream);
+    }
     res.set("Cache-Control", "private, no-store");
     const [rows] = await pool.query(
       `SELECT *
@@ -1110,7 +1124,7 @@ router.get("/transactions", async (req, res) => {
        LIMIT 50`,
       params
     );
-    return res.json({ transactions: rows || [] });
+    return res.json({ transactions: rows || [], current_period: currentPeriod });
   } catch (error) {
     console.error("Accounts transaction search error:", error);
     return res.status(500).json({ message: "Failed to search transactions" });
@@ -1120,6 +1134,7 @@ router.get("/transactions", async (req, res) => {
 router.get("/insights/corrections", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
     res.set("Cache-Control", "private, no-store");
     const [rows] = await pool.query(
       `SELECT
@@ -1139,10 +1154,12 @@ router.get("/insights/corrections", async (_req, res) => {
          created_at
        FROM accounts_payment_transactions
        WHERE transaction_type IN ('payment_corrected','payment_cleared')
+         AND academic_year = ? AND term = ?
        ORDER BY created_at DESC, id DESC
-       LIMIT 10`
+       LIMIT 10`,
+      [currentPeriod.year, currentPeriod.term]
     );
-    return res.json({ corrections: rows || [] });
+    return res.json({ corrections: rows || [], current_period: currentPeriod });
   } catch (error) {
     console.error("Accounts correction alerts error:", error);
     return res.status(500).json({ message: "Failed to load correction alerts" });
@@ -1152,6 +1169,7 @@ router.get("/insights/corrections", async (_req, res) => {
 router.get("/insights/bursar-activity", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
     res.set("Cache-Control", "private, no-store");
     const { startEpoch, endEpoch } = getKampalaDayEpochRange();
     const [rows] = await pool.query(
@@ -1162,12 +1180,13 @@ router.get("/insights/bursar-activity", async (_req, res) => {
          SUM(CASE WHEN transaction_type IN ('payment_corrected','payment_cleared') THEN 1 ELSE 0 END) AS corrections,
          MAX(created_at) AS last_activity_at
        FROM (${PAYMENT_ACTIVITY_SOURCE_SQL}) activity
-       WHERE UNIX_TIMESTAMP(created_at) >= ? AND UNIX_TIMESTAMP(created_at) < ?
+       WHERE academic_year = ? AND term = ?
+         AND UNIX_TIMESTAMP(created_at) >= ? AND UNIX_TIMESTAMP(created_at) < ?
        GROUP BY recorded_by_name
        ORDER BY collected DESC, transaction_count DESC, recorded_by_name ASC`,
-      [startEpoch, endEpoch]
+      [currentPeriod.year, currentPeriod.term, startEpoch, endEpoch]
     );
-    return res.json({ staff: rows || [] });
+    return res.json({ staff: rows || [], current_period: currentPeriod });
   } catch (error) {
     console.error("Accounts bursar activity error:", error);
     return res.status(500).json({ message: "Failed to load bursar activity" });
@@ -1175,11 +1194,9 @@ router.get("/insights/bursar-activity", async (_req, res) => {
 });
 
 router.get("/insights/fees-update-tracker", requireAccountsOwner, async (req, res) => {
-  const period = parseInsightPeriod(req.query);
-  if (!period) return res.status(400).json({ message: "Choose a valid term and year" });
-
   try {
     await ensureAccountsSchemaReady();
+    const period = await loadCurrentAccountsPeriod();
     res.set("Cache-Control", "private, no-store");
     const [rows] = await pool.query(
       `SELECT
@@ -1231,6 +1248,7 @@ router.get("/insights/fees-update-tracker", requireAccountsOwner, async (req, re
     return res.json({
       term: period.term,
       year: period.year,
+      current_period: period,
       ...buildFeesUpdateTracker(rows || []),
     });
   } catch (error) {
@@ -1240,13 +1258,19 @@ router.get("/insights/fees-update-tracker", requireAccountsOwner, async (req, re
 });
 
 router.get("/learners", async (req, res) => {
-  const scope = parseScope(req.query);
-  if (!scope) {
+  const requestedScope = parseScope(req.query);
+  if (!requestedScope) {
     return res.status(400).json({ message: "Class, stream, term and year are required" });
   }
 
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const scope = {
+      ...requestedScope,
+      term: currentPeriod.term,
+      year: currentPeriod.year,
+    };
     const learners = await loadScopedLearners(pool, scope.classLevel, scope.stream);
     const learnerLevel = getLearnerLevelForClass(scope.classLevel);
 
@@ -1292,6 +1316,7 @@ router.get("/learners", async (req, res) => {
     const totalPaid = result.reduce((sum, row) => sum + Number(row.amount_paid || 0), 0);
     return res.json({
       ...scope,
+      current_period: currentPeriod,
       learners: result,
       fee_setting: feeSetting || null,
       summary: {
@@ -1420,6 +1445,10 @@ router.put("/fee-settings", requireAccountsOwner, async (req, res) => {
 
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    if (!accountsPeriodMatches(scope, currentPeriod)) {
+      return sendAccountsPeriodChanged(res, currentPeriod);
+    }
     await pool.query(
       `INSERT INTO accounts_fee_settings
         (academic_year, term, class_level, stream, day_amount, boarding_amount, updated_by)
@@ -1461,6 +1490,10 @@ router.put("/payments/batch", async (req, res) => {
   const connection = await pool.getConnection();
   try {
     await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod(connection);
+    if (!accountsPeriodMatches(scope, currentPeriod)) {
+      return sendAccountsPeriodChanged(res, currentPeriod);
+    }
     const [[feeSetting]] = await connection.query(
       `SELECT day_amount, boarding_amount
        FROM accounts_fee_settings

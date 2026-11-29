@@ -141,6 +141,10 @@
 .accounts-filter-band label { min-width: 0; }
 .accounts-filter-band label > span { color: #c9d3cf; }
 .accounts-filter-band input, .accounts-filter-band select { min-width: 0; min-height: 46px; border-color: #46514c; border-radius: 5px; background: #fff; }
+.accounts-calendar-scope { grid-column: 1 / -1; display: grid; align-content: center; gap: .18rem; min-width: 0; padding: .65rem .8rem; border: 1px solid #385548; border-radius: 6px; background: #102d23; }
+.accounts-calendar-scope > span { color: #a9bdb4; font-size: .6rem; font-weight: 950; text-transform: uppercase; }
+.accounts-calendar-scope > strong { color: #f2f8f5; font-size: .9rem; }
+.accounts-calendar-scope > small { color: #82bca6; font-size: .62rem; font-weight: 800; }
 .accounts-notice { margin-top: .8rem; padding: .85rem 1rem; border: 1px solid var(--accounts-line); border-left: 4px solid #718078; border-radius: 6px; background: #fff; box-shadow: var(--accounts-shadow-soft); font-weight: 800; }
 .accounts-notice.is-success { border-color: var(--accounts-green); color: var(--accounts-green-dark); }
 .accounts-notice.is-error { border-color: var(--accounts-danger); color: #7f1d1d; }
@@ -433,6 +437,10 @@
 .accounts-tracker-period label { display: grid; gap: .28rem; }
 .accounts-tracker-period label > span { color: var(--accounts-muted); font-size: .58rem; font-weight: 900; text-transform: uppercase; }
 .accounts-tracker-period select, .accounts-tracker-period input { width: 100%; min-width: 0; min-height: 40px; padding: .55rem .6rem; border: 1px solid #cbd5d0; border-radius: 6px; background: #fff; color: var(--accounts-ink); font: inherit; font-size: .72rem; font-weight: 850; }
+.accounts-tracker-period.is-calendar-locked { display: grid; grid-template-columns: 1fr; gap: .16rem; padding: .58rem .68rem; border: 1px solid #c8d9d1; border-radius: 6px; background: #f3f8f5; }
+.accounts-tracker-period.is-calendar-locked > span { color: var(--accounts-muted); font-size: .58rem; font-weight: 950; text-transform: uppercase; }
+.accounts-tracker-period.is-calendar-locked > strong { color: var(--accounts-green-dark); font-size: .78rem; }
+.accounts-tracker-period.is-calendar-locked > small { color: #718078; font-size: .58rem; line-height: 1.35; }
 .accounts-tracker-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 6px; background: #e6ebe8; }
 .accounts-tracker-filter button { min-height: 38px; border: 0; border-radius: 4px; background: transparent; color: #52605a; font: inherit; font-size: .65rem; font-weight: 900; cursor: pointer; }
 .accounts-tracker-filter button.is-active { background: #fff; color: var(--accounts-green-dark); box-shadow: 0 1px 4px rgba(23,33,29,.12); }
@@ -655,6 +663,7 @@
 .accounts-app.theme-dark .accounts-portal-number,
 .accounts-app.theme-dark .accounts-portal-arrow { background: #192720; }
 .accounts-app.theme-dark .accounts-filter-band { border-color: #3a4d44; background: #111b17; }
+.accounts-app.theme-dark .accounts-calendar-scope { border-color: #365a4a; background: #0d261d; }
 .accounts-app.theme-dark .accounts-fee-rates div,
 .accounts-app.theme-dark .accounts-empty-state,
 .accounts-app.theme-dark .accounts-transactions-state,
@@ -699,6 +708,9 @@
 .accounts-app.theme-dark .accounts-tracker-filter button.is-active { background: #eaf2ee; color: #0b513b; }
 .accounts-app.theme-dark .accounts-tracker-period select,
 .accounts-app.theme-dark .accounts-tracker-period input { border-color: #3b5047; background: #101a16; color: #edf4f0; }
+.accounts-app.theme-dark .accounts-tracker-period.is-calendar-locked { border-color: #354a41; background: #111d18; }
+.accounts-app.theme-dark .accounts-tracker-period.is-calendar-locked > strong { color: #d7eee4; }
+.accounts-app.theme-dark .accounts-tracker-period.is-calendar-locked > small { color: #91a69c; }
 .accounts-app.theme-dark .accounts-tracker-progress { background: #304139; }
 .accounts-app.theme-dark .accounts-tracker-streams { border-color: #34483f; background: #101a16; }
 .accounts-app.theme-dark .accounts-tracker-learners { border-color: #34483f; }
@@ -740,7 +752,8 @@
   .accounts-staff-provision { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; }
   .accounts-staff-provision-copy, .accounts-staff-provision-message { grid-column: 1 / -1; }
   .accounts-staff-provision > button { min-width: 190px; padding: 0 1rem; }
-  .accounts-filter-band { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .accounts-filter-band { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(190px, .9fr); }
+  .accounts-calendar-scope { grid-column: auto; }
   .accounts-fee-grid { grid-template-columns: 1fr 1fr auto; align-items: end; }
   .accounts-metrics { grid-template-columns: repeat(4, 1fr); }
   .accounts-ledger { gap: 0; border: 1px solid var(--accounts-line); }

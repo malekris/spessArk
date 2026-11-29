@@ -7,18 +7,22 @@ const money = new Intl.NumberFormat("en-UG", {
   maximumFractionDigits: 0,
 });
 
-export default function AccountsTodayCollections({ refreshKey = 0 }) {
+export default function AccountsTodayCollections({ filters, refreshKey = 0 }) {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState("");
+  const term = filters?.term;
+  const year = filters?.year;
 
   const loadSummary = useCallback(async () => {
+    if (!term || !year) return;
     try {
-      setSummary(await accountsRequest("/insights/today"));
+      const params = new URLSearchParams({ term, year: String(year) });
+      setSummary(await accountsRequest(`/insights/today?${params.toString()}`));
       setError("");
     } catch (requestError) {
       setError(requestError.message);
     }
-  }, []);
+  }, [term, year]);
 
   useEffect(() => {
     const initialTimer = window.setTimeout(loadSummary, 0);
@@ -33,7 +37,7 @@ export default function AccountsTodayCollections({ refreshKey = 0 }) {
 
   return (
     <section className="accounts-insight-card is-today">
-      <header><div><span>Today</span><h3>Today’s Collections</h3></div><strong>Live</strong></header>
+      <header><div><span>Today</span><h3>Today’s Collections</h3></div><strong>{term || "Live"}</strong></header>
       {summary ? (
         <div className="accounts-today-grid">
           <div className="accounts-today-total"><span>Collected</span><strong>{money.format(Number(summary.collected || 0))}</strong><small>{summary.transaction_count || 0} transactions</small></div>

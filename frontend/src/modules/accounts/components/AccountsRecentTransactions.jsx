@@ -38,14 +38,16 @@ const describeTransaction = (transaction) => {
   }
 };
 
-export default function AccountsRecentTransactions({ refreshKey = 0 }) {
+export default function AccountsRecentTransactions({ term, year, refreshKey = 0 }) {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const loadTransactions = useCallback(async () => {
+    if (!term || !year) return;
     try {
-      const body = await accountsRequest("/recent-transactions");
+      const params = new URLSearchParams({ term, year: String(year) });
+      const body = await accountsRequest(`/recent-transactions?${params.toString()}`);
       setTransactions(Array.isArray(body?.transactions) ? body.transactions : []);
       setError("");
     } catch (requestError) {
@@ -53,7 +55,7 @@ export default function AccountsRecentTransactions({ refreshKey = 0 }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [term, year]);
 
   useEffect(() => {
     loadTransactions();
@@ -72,7 +74,7 @@ export default function AccountsRecentTransactions({ refreshKey = 0 }) {
           <span>Live Ledger</span>
           <h2 id="accounts-recent-transactions-title">Last five transactions</h2>
         </div>
-        <strong>{transactions.length}/5</strong>
+        <strong>{term && year ? `${term} ${year}` : `${transactions.length}/5`}</strong>
       </header>
 
       {loading ? (

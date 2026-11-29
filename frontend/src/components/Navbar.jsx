@@ -34,6 +34,7 @@ export default function Navbar() {
         <a href="#updates" onClick={closeMenu}>Updates</a>
         <a href="#activities" onClick={closeMenu}>Activities</a>
         <a href="#contact" onClick={closeMenu}>Contact</a>
+        <a href="/status" className="site-nav-status" onClick={closeMenu}>System Status</a>
         <a href="/ark" className="site-nav-ark" onClick={closeMenu}>SPESS ARK</a>
       </div>
     </nav>

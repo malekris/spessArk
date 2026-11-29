@@ -1,0 +1,399 @@
+.system-status-page {
+  min-height: 100vh;
+  color: #17212b;
+  background: #edf1f4;
+}
+
+.system-status-nav {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem max(1rem, calc((100% - 1120px) / 2));
+  color: #fff;
+  background: #0a1928;
+  border-bottom: 3px solid #c49b3d;
+}
+
+.system-status-brand {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.system-status-brand img {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 3px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 50%;
+}
+
+.system-status-brand span {
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.system-status-brand strong {
+  font-size: 0.96rem;
+}
+
+.system-status-brand small {
+  color: #aebdcb;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.system-status-home-link {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.55rem 0.8rem;
+  color: #f4f7fa;
+  border: 1px solid #526477;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.system-status-shell {
+  width: min(1120px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 2rem 0 3.5rem;
+}
+
+.system-status-summary {
+  display: grid;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  background: #fff;
+  border: 1px solid #cbd4dc;
+  border-left: 6px solid #617180;
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(25, 42, 56, 0.08);
+}
+
+.system-status-summary.is-operational { border-left-color: #167451; }
+.system-status-summary.is-degraded,
+.system-status-summary.is-maintenance { border-left-color: #b2770b; }
+.system-status-summary.is-outage { border-left-color: #b4232b; }
+
+.system-status-summary-copy h1 {
+  margin: 1rem 0 0;
+  color: #102132;
+  font-size: clamp(1.8rem, 5vw, 2.85rem);
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.system-status-summary-copy p {
+  max-width: 680px;
+  margin: 0.65rem 0 0;
+  color: #607080;
+  line-height: 1.6;
+}
+
+.system-status-summary-meta {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d8e0e6;
+}
+
+.system-status-summary-meta > span {
+  color: #71808e;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.system-status-summary-meta > strong {
+  color: #263746;
+  font-size: 0.86rem;
+}
+
+.system-status-summary-meta button {
+  min-height: 42px;
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  color: #fff;
+  background: #176b51;
+  border: 1px solid #115640;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.system-status-summary-meta button:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+
+.system-status-error {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  color: #7a2b17;
+  background: #fff4e8;
+  border: 1px solid #e8b688;
+  border-radius: 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.system-status-section,
+.system-status-notices,
+.system-status-infrastructure {
+  margin-top: 2.5rem;
+}
+
+.system-status-section-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.system-status-section-head span {
+  color: #8b6718;
+  font-size: 0.7rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.system-status-section-head h2 {
+  margin: 0.25rem 0 0;
+  color: #162737;
+  font-size: 1.25rem;
+  letter-spacing: 0;
+}
+
+.system-status-section-head > p {
+  margin: 0;
+  color: #687887;
+  font-size: 0.78rem;
+}
+
+.system-status-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.system-status-card {
+  min-height: 142px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  grid-template-areas:
+    "mark copy"
+    "badge badge"
+    "link link";
+  gap: 0.8rem 1rem;
+  align-items: start;
+  padding: 1.1rem;
+  background: #fff;
+  border: 1px solid #cbd5dd;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(25, 42, 56, 0.06);
+}
+
+.system-status-monogram {
+  grid-area: mark;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #687987;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.system-status-monogram.is-operational { background: #167451; }
+.system-status-monogram.is-degraded,
+.system-status-monogram.is-maintenance { background: #a56a08; }
+.system-status-monogram.is-outage { background: #a91f28; }
+
+.system-status-card-copy {
+  grid-area: copy;
+  min-width: 0;
+}
+
+.system-status-card h3 {
+  margin: 0;
+  color: #152635;
+  font-size: 1rem;
+}
+
+.system-status-card p {
+  margin: 0.35rem 0 0;
+  color: #687887;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.system-status-card > .system-status-badge {
+  grid-area: badge;
+  justify-self: start;
+}
+
+.system-status-card > a {
+  grid-area: link;
+  color: #0e664b;
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.system-status-badge {
+  width: max-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #536270;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.system-status-badge > span {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  background: #758490;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #e5eaee;
+}
+
+.system-status-badge.is-operational { color: #126143; }
+.system-status-badge.is-operational > span { background: #1a8a60; box-shadow: 0 0 0 3px #d7eee5; }
+.system-status-badge.is-degraded,
+.system-status-badge.is-maintenance { color: #845709; }
+.system-status-badge.is-degraded > span,
+.system-status-badge.is-maintenance > span { background: #c48614; box-shadow: 0 0 0 3px #f5e7c6; }
+.system-status-badge.is-outage { color: #98202a; }
+.system-status-badge.is-outage > span { background: #c32f3a; box-shadow: 0 0 0 3px #f5dadd; }
+
+.system-status-notice {
+  display: grid;
+  gap: 0.3rem;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #d0d9e0;
+  border-left: 4px solid #9a6b12;
+}
+
+.system-status-notice + .system-status-notice {
+  border-top: 0;
+}
+
+.system-status-notice.is-outage { border-left-color: #b4232b; }
+
+.system-status-notice strong {
+  color: #20313f;
+  font-size: 0.88rem;
+}
+
+.system-status-notice span {
+  color: #687887;
+  font-size: 0.82rem;
+}
+
+.system-status-infrastructure-list {
+  background: #fff;
+  border: 1px solid #cbd5dd;
+  border-radius: 8px;
+}
+
+.system-status-infrastructure-list > div {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+}
+
+.system-status-infrastructure-list > div + div {
+  border-top: 1px solid #dce3e8;
+}
+
+.system-status-infrastructure-list > div > span:first-child {
+  color: #263746;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.system-status-footer {
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  color: #aebdca;
+  background: #0a1928;
+  text-align: center;
+  font-size: 0.74rem;
+}
+
+.system-status-footer span:first-child {
+  color: #fff;
+  font-weight: 800;
+}
+
+@media (min-width: 720px) {
+  .system-status-shell {
+    width: min(1120px, calc(100% - 3rem));
+    padding-top: 3rem;
+  }
+
+  .system-status-summary {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    padding: 2rem;
+  }
+
+  .system-status-summary-meta {
+    padding: 0 0 0 1.5rem;
+    border-top: 0;
+    border-left: 1px solid #d8e0e6;
+  }
+
+  .system-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .system-status-card {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "mark copy badge"
+      "mark copy link";
+  }
+
+  .system-status-card > .system-status-badge,
+  .system-status-card > a {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 520px) {
+  .system-status-section-head {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .system-status-home-link {
+    padding-inline: 0.65rem;
+  }
+}

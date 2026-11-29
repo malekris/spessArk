@@ -68,6 +68,7 @@ const VinePublicProfile = lazy(() => import("./modules/vine/pages/VinePublicProf
 const VineEntrySplash = lazy(() => import("./modules/vine/pages/VineEntrySplash"));
 const ParentsEntry = lazy(() => import("./modules/parents/pages/ParentsEntry"));
 const ParentsPortal = lazy(() => import("./modules/parents/pages/ParentsPortal"));
+const SystemStatusPage = lazy(() => import("./pages/SystemStatusPage"));
 
 function RouteLoadingScreen({ pathname }) {
   if (pathname.startsWith("/ark/accounts")) {
@@ -168,6 +169,7 @@ function App() {
     <Routes>
     {/* 🌍 Public website */}
     <Route path="/" element={<LandingPage />} />
+    <Route path="/status" element={<SystemStatusPage />} />
     <Route path="/reports" element={<ParentsEntry />} />
     <Route path="/reports/portal" element={<ParentsPortal />} />
   

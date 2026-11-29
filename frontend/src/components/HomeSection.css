@@ -97,6 +97,13 @@
   margin-top: 2rem;
 }
 
+@media (min-width: 821px) {
+  .hero-actions {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .hero-action {
   min-height: 48px;
   display: inline-flex;
@@ -141,6 +148,16 @@
 
 .hero-action-reports:hover {
   background: #8f6511;
+}
+
+.hero-action-status {
+  color: #eef4f9;
+  background: #263746;
+  border-color: #8da0b1;
+}
+
+.hero-action-status:hover {
+  background: #354b5d;
 }
 
 .welcome-container {

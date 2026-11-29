@@ -1,6 +1,6 @@
 // backend/server.js
 import "./config/env.js";   // 👈 must be first, before everything
-import { getJwtSecret, validateSecurityConfiguration } from "./config/security.js";
+import { getJwtSecret, requireSecret, validateSecurityConfiguration } from "./config/security.js";
 import { createDatabaseRateLimit } from "./middleware/databaseRateLimit.js";
 import http from "http";
 import fs from "fs";
@@ -88,6 +88,7 @@ import {
   collectNoticeboardAssignmentIds,
 } from "./services/noticeboardScoreSheetService.js";
 import createPublicSiteVisitRoutes from "./routes/publicSiteVisits.js";
+import { buildPublicSystemStatus } from "./services/publicSystemStatusService.js";
 
 
 const app = express();
@@ -782,6 +783,61 @@ app.get("/api/system/maintenance", async (_req, res) => {
       updatedAt: null,
     });
   }
+});
+
+const hasConfiguredPortalCredential = (name, minLength) => {
+  try {
+    requireSecret(name, { minLength });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+app.get("/api/status", async (_req, res) => {
+  const startedAt = Date.now();
+  let databaseOk = false;
+  let maintenanceCheckOk = false;
+  let maintenance = { enabled: false };
+
+  try {
+    await pool.query("SELECT 1");
+    databaseOk = true;
+  } catch (error) {
+    console.warn("Public status database check failed:", error?.message || error);
+  }
+
+  if (databaseOk) {
+    try {
+      maintenance = await readMaintenanceSettings(pool);
+      maintenanceCheckOk = true;
+    } catch (error) {
+      console.warn("Public status maintenance check failed:", error?.message || error);
+    }
+  }
+
+  const boardingConfigured =
+    hasConfiguredPortalCredential("BOARDING_ADMIN_USERNAME", 3) &&
+    hasConfiguredPortalCredential("BOARDING_ADMIN_PASSWORD", 12);
+  const accountsConfigured =
+    hasConfiguredPortalCredential("ACCOUNTS_ADMIN_USERNAME", 3) &&
+    hasConfiguredPortalCredential("ACCOUNTS_ADMIN_PASSWORD", 12);
+
+  res.set({
+    "Cache-Control": "no-store, max-age=0",
+    Pragma: "no-cache",
+  });
+  res.status(200).json(
+    buildPublicSystemStatus({
+      checkedAt: new Date().toISOString(),
+      responseTimeMs: Date.now() - startedAt,
+      databaseOk,
+      maintenanceCheckOk,
+      maintenance,
+      boardingConfigured,
+      accountsConfigured,
+    })
+  );
 });
 
 app.get("/api/admin/maintenance", authAdmin, async (_req, res) => {

@@ -2520,6 +2520,53 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.teacher-roster-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 0.65rem;
+  padding: 3px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.52);
+}
+
+.teacher-roster-switch button {
+  min-height: 36px;
+  padding: 0.45rem 0.7rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #94a3b8;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.teacher-roster-switch button span {
+  display: inline-grid;
+  min-width: 22px;
+  min-height: 22px;
+  place-items: center;
+  margin-left: 0.25rem;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+}
+
+.teacher-roster-switch button.is-active {
+  background: #f8fafc;
+  color: #0f513c;
+  box-shadow: 0 3px 10px rgba(2, 6, 23, 0.2);
+}
+
+.teacher-roster-switch button.is-active span {
+  background: #dcefe6;
+  color: #0f513c;
+}
+
 .form-row {
   display: flex;
   flex-direction: column;
@@ -3287,6 +3334,34 @@
 .danger-link:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.danger-link.is-permanent {
+  color: #f87171;
+  font-weight: 900;
+}
+
+.teacher-delete-warning-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  margin-bottom: 0.9rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 6px;
+  background: rgba(127, 29, 29, 0.28);
+  color: #fecaca;
+  font-size: 0.69rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.teacher-delete-warning-copy {
+  margin-bottom: 1rem;
+  border-color: rgba(248, 113, 113, 0.28);
+  background: rgba(127, 29, 29, 0.18);
+  color: #fecaca;
+  line-height: 1.55;
 }
 
 /* accessibility: focus outlines */
@@ -6863,6 +6938,25 @@
 
 .admin-root.mode-light .teachers-table tbody tr:nth-child(even) {
   background: rgba(248, 250, 252, 0.98);
+}
+
+.admin-root.mode-light .teacher-roster-switch {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: #e8eef3;
+}
+
+.admin-root.mode-light .teacher-roster-switch button {
+  color: #526173;
+}
+
+.admin-root.mode-light .teacher-roster-switch button span {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+}
+
+.admin-root.mode-light .teacher-roster-switch button.is-active {
+  background: #ffffff;
+  color: #166534;
 }
 
 .admin-root.mode-light .notice-card {

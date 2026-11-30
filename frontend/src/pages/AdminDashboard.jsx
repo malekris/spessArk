@@ -667,6 +667,17 @@ export default function AdminDashboard() {
   const [savingTeacher, setSavingTeacher] = useState(false);
   const [deletingTeacherId, setDeletingTeacherId] = useState(null);
   const [pendingTeacherDelete, setPendingTeacherDelete] = useState(null);
+  const [pendingTeacherPermanentDelete, setPendingTeacherPermanentDelete] = useState(null);
+  const [teacherRosterView, setTeacherRosterView] = useState("active");
+  const activeTeachers = useMemo(
+    () => teachers.filter((teacher) => String(teacher.account_status || "active") === "active"),
+    [teachers]
+  );
+  const retiredTeachers = useMemo(
+    () => teachers.filter((teacher) => String(teacher.account_status || "active") === "retired"),
+    [teachers]
+  );
+  const visibleTeachers = teacherRosterView === "retired" ? retiredTeachers : activeTeachers;
 
   /* ---------- Students ---------- */
   const [students, setStudents] = useState([]);
@@ -1141,7 +1152,7 @@ export default function AdminDashboard() {
     setLoadingTeachers(true);
     setTeacherError("");
     try {
-      const data = await adminFetch("/api/admin/teachers");
+      const data = await adminFetch("/api/admin/teachers?includeRetired=true");
       if (!Array.isArray(data)) throw new Error("Invalid response from server");
       const normalized = data.map((t) => ({
         ...t,
@@ -1190,8 +1201,10 @@ export default function AdminDashboard() {
           created.registered_at ??
           created.registeredAt ??
           null,
+        account_status: "active",
       };
       setTeachers((p) => [teacherToAdd, ...p]);
+      setTeacherRosterView("active");
       setTeacherForm({ name: "", email: "", subject1: "", subject2: "" });
       setTeacherNotice(
         created.message ||
@@ -1209,9 +1222,17 @@ export default function AdminDashboard() {
     setDeletingTeacherId(id);
     setTeacherError("");
     try {
-      await adminFetch(`/api/admin/teachers/${id}`, { method: "DELETE" });
-      setTeachers((prev) => prev.filter((t) => t.id !== id));
+      const result = await adminFetch(`/api/admin/teachers/${id}`, { method: "DELETE" });
+      setTeachers((prev) => prev.map((teacher) => Number(teacher.id) === Number(id)
+        ? {
+            ...teacher,
+            account_status: "retired",
+            retired_at: new Date().toISOString(),
+            retired_reason: "Teacher left school",
+          }
+        : teacher));
       setPendingTeacherDelete(null);
+      setTeacherNotice(result.message || "Teacher retired. Marks and assignment history remain available.");
     } catch (err) {
       console.error("Error deleting teacher:", err);
       setTeacherError(err.message || "Could not delete teacher.");
@@ -1220,8 +1241,24 @@ export default function AdminDashboard() {
     }
   };
 
+  const handlePermanentDeleteTeacher = async (id) => {
+    setDeletingTeacherId(id);
+    setTeacherError("");
+    try {
+      const result = await adminFetch(`/api/admin/teachers/${id}/permanent`, { method: "DELETE" });
+      setTeachers((prev) => prev.filter((teacher) => Number(teacher.id) !== Number(id)));
+      setPendingTeacherPermanentDelete(null);
+      setTeacherNotice(result.message || "Retired teacher account deleted permanently.");
+    } catch (err) {
+      console.error("Error permanently deleting teacher:", err);
+      setTeacherError(err.message || "Could not permanently delete teacher.");
+    } finally {
+      setDeletingTeacherId(null);
+    }
+  };
+
   const handleDownloadTeachersPdf = async () => {
-    if (!teachers.length) {
+    if (!activeTeachers.length) {
       setTeacherError("No teachers available to export.");
       return;
     }
@@ -1249,7 +1286,7 @@ export default function AdminDashboard() {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
       doc.text(`Generated: ${generatedAt}`, 10, 29);
-      doc.text(`Total teachers: ${teachers.length}`, 10, 34);
+      doc.text(`Total teachers: ${activeTeachers.length}`, 10, 34);
     };
 
     const drawTableHeader = (y) => {
@@ -1270,7 +1307,7 @@ export default function AdminDashboard() {
     drawHeader();
     let y = drawTableHeader(42);
 
-    teachers.forEach((t, index) => {
+    activeTeachers.forEach((t, index) => {
       const nameLines = doc.splitTextToSize(String(t.name || "—"), 56);
       const emailLines = doc.splitTextToSize(String(t.email || "—"), 86);
       const addedText = formatDateOnly(t.created_at);
@@ -3296,7 +3333,7 @@ export default function AdminDashboard() {
   const totalStudents = activeStudents.length;
   const totalBoys = activeStudents.filter((s) => s.gender === "Male").length;
   const totalGirls = activeStudents.filter((s) => s.gender === "Female").length;
-  const totalTeachers = teachers.length;
+  const totalTeachers = activeTeachers.length;
 
   const dashboardTotalStudents = dashboardStudents.length;
   const dashboardTotalBoys = dashboardStudents.filter((s) => s.gender === "Male").length;
@@ -3614,7 +3651,11 @@ export default function AdminDashboard() {
                 }}
               >
                 {[
-                  { label: "Registered Teachers", value: teachers.length, tone: "#7dd3fc" },
+                  {
+                    label: teacherRosterView === "retired" ? "Retired Teachers" : "Registered Teachers",
+                    value: teacherRosterView === "retired" ? retiredTeachers.length : activeTeachers.length,
+                    tone: "#7dd3fc",
+                  },
                   { label: "Assigned Teachers", value: teacherLoadSummary.assignedTeachers, tone: "#86efac" },
                   { label: "O-Level Loads", value: teacherLoadSummary.oLevelAssignments, tone: "#fcd34d" },
                   { label: "A-Level Loads", value: teacherLoadSummary.aLevelAssignments, tone: "#fca5a5" },
@@ -3678,19 +3719,41 @@ export default function AdminDashboard() {
 
             <div className="panel-card">
               <div className="panel-card-header">
-                <h3>Teachers</h3>
+                <div>
+                  <h3>{teacherRosterView === "retired" ? "Retired Teachers" : "Active Teachers"}</h3>
+                  <div className="teacher-roster-switch" role="group" aria-label="Teacher account status">
+                    <button
+                      type="button"
+                      className={teacherRosterView === "active" ? "is-active" : ""}
+                      onClick={() => setTeacherRosterView("active")}
+                    >
+                      Active <span>{activeTeachers.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={teacherRosterView === "retired" ? "is-active" : ""}
+                      onClick={() => setTeacherRosterView("retired")}
+                    >
+                      Retired <span>{retiredTeachers.length}</span>
+                    </button>
+                  </div>
+                </div>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <button type="button" className="primary-btn" style={{ marginTop: 0 }} onClick={handleDownloadTeachersPdf} disabled={loadingTeachers || teachers.length === 0}>
+                  <button type="button" className="primary-btn" style={{ marginTop: 0 }} onClick={handleDownloadTeachersPdf} disabled={loadingTeachers || activeTeachers.length === 0}>
                     Download PDF
                   </button>
                   <button type="button" className="ghost-btn" onClick={fetchTeachers} disabled={loadingTeachers}>{loadingTeachers ? "Refreshing…" : "Refresh"}</button>
                 </div>
               </div>
 
-              {loadingTeachers && teachers.length === 0 ? (
+              {loadingTeachers && visibleTeachers.length === 0 ? (
                 <p className="muted-text">Loading teachers…</p>
-              ) : teachers.length === 0 ? (
-                <p className="muted-text">No teachers yet. Add the first teacher on the left.</p>
+              ) : visibleTeachers.length === 0 ? (
+                <p className="muted-text">
+                  {teacherRosterView === "retired"
+                    ? "No retired teachers are waiting for permanent deletion."
+                    : "No active teachers yet. Add the first teacher on the left."}
+                </p>
               ) : (
                 <div className="teachers-table-wrapper">
                   <table className="teachers-table">
@@ -3698,25 +3761,38 @@ export default function AdminDashboard() {
                       <tr>
                         <th>Name</th>
                         <th>Email</th>
-                        <th>Added</th>
+                        <th>{teacherRosterView === "retired" ? "Retired" : "Added"}</th>
                         <th/>
                       </tr>
                     </thead>
                     <tbody>
-                      {teachers.map((t) => (
+                      {visibleTeachers.map((t) => (
                         <tr key={t.id}>
                           <td>{t.name}</td>
                           <td>{t.email}</td>
-                          <td>{t.created_at ? formatDateTime(t.created_at) : "—"}</td>
+                          <td>{teacherRosterView === "retired"
+                            ? t.retired_at ? formatDateTime(t.retired_at) : "—"
+                            : t.created_at ? formatDateTime(t.created_at) : "—"}</td>
                           <td className="teachers-actions">
-                            <button
-                              type="button"
-                              className="danger-link"
-                              onClick={() => setPendingTeacherDelete(t)}
-                              disabled={deletingTeacherId === t.id}
-                            >
-                              {deletingTeacherId === t.id ? "Retiring…" : "Retire"}
-                            </button>
+                            {teacherRosterView === "retired" ? (
+                              <button
+                                type="button"
+                                className="danger-link is-permanent"
+                                onClick={() => setPendingTeacherPermanentDelete(t)}
+                                disabled={deletingTeacherId === t.id}
+                              >
+                                {deletingTeacherId === t.id ? "Deleting…" : "Delete"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="danger-link"
+                                onClick={() => setPendingTeacherDelete(t)}
+                                disabled={deletingTeacherId === t.id}
+                              >
+                                {deletingTeacherId === t.id ? "Retiring…" : "Retire"}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -3802,6 +3878,56 @@ export default function AdminDashboard() {
                     }}
                   >
                     {deletingTeacherId === pendingTeacherDelete.id ? "Retiring…" : "Retire Teacher"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {pendingTeacherPermanentDelete && (
+            <div className="modal-backdrop" style={{ zIndex: 120 }}>
+              <div
+                className="modal-card"
+                style={{
+                  maxWidth: "520px",
+                  background: "linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(2, 6, 23, 0.98))",
+                  border: "1px solid rgba(248, 113, 113, 0.32)",
+                  boxShadow: "0 28px 60px rgba(2, 6, 23, 0.4)",
+                }}
+              >
+                <div className="teacher-delete-warning-label">Permanent Deletion</div>
+                <h2 style={{ color: "#f8fafc", marginBottom: "0.5rem" }}>Delete This Retired Teacher?</h2>
+                <p style={{ color: "#cbd5e1", lineHeight: 1.65, marginBottom: "1rem" }}>
+                  This permanently removes the login account for <strong>{pendingTeacherPermanentDelete.name}</strong>
+                  {pendingTeacherPermanentDelete.email ? <> ({pendingTeacherPermanentDelete.email})</> : null}.
+                </p>
+                <div className="panel-alert panel-alert-error teacher-delete-warning-copy">
+                  This cannot be undone. Historical marks and completed assignment records remain, but the former teacher will no longer appear as a registered account.
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={() => setPendingTeacherPermanentDelete(null)}
+                    disabled={deletingTeacherId === pendingTeacherPermanentDelete.id}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    onClick={() => requestAdminReauth({
+                      title: "Confirm Permanent Teacher Deletion",
+                      description: "Re-enter your admin password to permanently delete this retired teacher account.",
+                      onApproved: () => handlePermanentDeleteTeacher(pendingTeacherPermanentDelete.id),
+                    })}
+                    disabled={deletingTeacherId === pendingTeacherPermanentDelete.id}
+                    style={{
+                      background: "linear-gradient(135deg, #7f1d1d, #dc2626)",
+                      borderColor: "rgba(248, 113, 113, 0.48)",
+                    }}
+                  >
+                    {deletingTeacherId === pendingTeacherPermanentDelete.id ? "Deleting…" : "Delete Permanently"}
                   </button>
                 </div>
               </div>

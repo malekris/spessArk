@@ -2143,6 +2143,161 @@ app.delete("/api/admin/teachers/:id", authAdmin, requireAdminReauth, async (req,
   }
 });
 
+// ADMIN -> PERMANENTLY DELETE A RETIRED TEACHER ACCOUNT
+app.delete("/api/admin/teachers/:id/permanent", authAdmin, requireAdminReauth, async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const teacherId = Number(req.params.id);
+    const adminId = Number(req.admin?.id) || 1;
+    if (!Number.isInteger(teacherId) || teacherId <= 0) {
+      return res.status(400).json({ message: "Invalid teacher id" });
+    }
+
+    await ensureTeacherAccountLifecycleColumns(pool);
+    await ensureTeacherAssignmentLifecycleColumns(pool);
+    const hasAlevelAssignmentsTable = await ensureALevelTeacherSubjectLifecycleColumns(pool);
+    await conn.beginTransaction();
+
+    const [[teacher]] = await conn.query(
+      `SELECT id, name, email, COALESCE(NULLIF(account_status, ''), 'active') AS account_status
+       FROM teachers
+       WHERE id = ?
+       FOR UPDATE`,
+      [teacherId]
+    );
+
+    if (!teacher) {
+      await conn.rollback();
+      return res.status(404).json({ message: "Teacher not found" });
+    }
+    if (teacher.account_status !== "retired") {
+      await conn.rollback();
+      return res.status(409).json({
+        message: "Retire this teacher and complete the handover before deleting the account permanently.",
+      });
+    }
+
+    const [[oLevelAssignments]] = await conn.query(
+      `SELECT COUNT(*) AS count
+       FROM teacher_assignments
+       WHERE teacher_id = ?
+         AND COALESCE(assignment_status, 'active') = 'active'
+         AND ended_at IS NULL`,
+      [teacherId]
+    );
+
+    let aLevelAssignmentsCount = 0;
+    if (hasAlevelAssignmentsTable) {
+      const [[aLevelAssignments]] = await conn.query(
+        `SELECT COUNT(*) AS count
+         FROM alevel_teacher_subjects
+         WHERE teacher_id = ?
+           AND COALESCE(assignment_status, 'active') = 'active'
+           AND ended_at IS NULL`,
+        [teacherId]
+      );
+      aLevelAssignmentsCount = Number(aLevelAssignments?.count || 0);
+    }
+
+    const activeAssignmentCount = Number(oLevelAssignments?.count || 0) + aLevelAssignmentsCount;
+    if (activeAssignmentCount > 0) {
+      await conn.rollback();
+      return res.status(409).json({
+        message: `Complete the handover first. This teacher still has ${activeAssignmentCount} active assignment${activeAssignmentCount === 1 ? "" : "s"}.`,
+      });
+    }
+
+    if (await tableExists(conn, "timetable_teacher_availability")) {
+      await conn.query("DELETE FROM timetable_teacher_availability WHERE teacher_id = ?", [teacherId]);
+    }
+    if (await tableExists(conn, "ark_teacher_login_notice_acknowledgments")) {
+      await conn.query(
+        "DELETE FROM ark_teacher_login_notice_acknowledgments WHERE teacher_id = ?",
+        [teacherId]
+      );
+    }
+    if (
+      await tableExists(conn, "teacher_password_resets") &&
+      await columnExists(conn, "teacher_password_resets", "teacher_id")
+    ) {
+      await conn.query("DELETE FROM teacher_password_resets WHERE teacher_id = ?", [teacherId]);
+    }
+
+    let deletionMode = "hard_delete";
+    try {
+      const [deletion] = await conn.query(
+        `DELETE FROM teachers
+         WHERE id = ?
+           AND COALESCE(NULLIF(account_status, ''), 'active') = 'retired'`,
+        [teacherId]
+      );
+      if (deletion.affectedRows !== 1) {
+        await conn.rollback();
+        return res.status(409).json({ message: "This retired teacher could not be deleted." });
+      }
+    } catch (deleteError) {
+      if (!["ER_ROW_IS_REFERENCED", "ER_ROW_IS_REFERENCED_2"].includes(deleteError?.code)) {
+        throw deleteError;
+      }
+
+      deletionMode = "historical_tombstone";
+      const disabledPasswordHash = await bcrypt.hash(crypto.randomBytes(48).toString("hex"), 12);
+      const [anonymized] = await conn.query(
+        `UPDATE teachers
+         SET name = ?,
+             email = ?,
+             subject1 = NULL,
+             subject2 = NULL,
+             password_hash = ?,
+             account_status = 'deleted',
+             retired_reason = 'Permanently deleted after handover'
+         WHERE id = ?
+           AND COALESCE(NULLIF(account_status, ''), 'active') = 'retired'`,
+        [
+          `Former Teacher #${teacherId}`,
+          `deleted-teacher-${teacherId}@invalid.local`,
+          disabledPasswordHash,
+          teacherId,
+        ]
+      );
+      if (anonymized.affectedRows !== 1) {
+        await conn.rollback();
+        return res.status(409).json({ message: "This retired teacher could not be deleted." });
+      }
+    }
+
+    await conn.commit();
+    queueAdminYearSnapshotRefresh(pool, "teacher-permanent-delete");
+
+    try {
+      await logAuditEvent({
+        userId: adminId,
+        userRole: "admin",
+        action: "DELETE_RETIRED_TEACHER_ACCOUNT",
+        entityType: "teacher",
+        entityId: teacherId,
+        description: `Permanently deleted retired teacher account for ${teacher.name} (${teacher.email}, #${teacherId}); historical marks and ended assignments retained (${deletionMode})`,
+        ipAddress: extractClientIp(req),
+      });
+    } catch (auditError) {
+      console.warn("Teacher permanent deletion audit failed:", auditError.message);
+    }
+
+    return res.json({
+      message: "Retired teacher account deleted permanently. Historical marks and ended assignments were retained.",
+      action: "deleted",
+      deletedId: teacherId,
+      deletionMode,
+    });
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("Error permanently deleting teacher:", err);
+    return res.status(500).json({ message: "Failed to permanently delete teacher" });
+  } finally {
+    conn.release();
+  }
+});
+
 
 // ===============================
 // ADMIN → STUDENTS

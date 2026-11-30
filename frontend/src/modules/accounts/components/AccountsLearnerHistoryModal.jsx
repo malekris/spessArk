@@ -152,7 +152,9 @@ export default function AccountsLearnerHistoryModal({ learner, onClose }) {
                   const hasAmount = entry.amount_paid !== null && entry.amount_paid !== undefined;
                   const paid = Number(entry.amount_paid || 0);
                   const expected = Number(entry.expected_amount || 0);
-                  const balance = Math.max(0, expected - paid);
+                  const openingBalance = Number(entry.opening_balance || 0);
+                  const totalDue = Number(entry.total_due || openingBalance + expected);
+                  const balance = Math.max(0, totalDue - paid);
                   const section = entry.section === "Boarding" ? "Hostel" : entry.section;
                   return (
                     <article key={entry.id} className="accounts-history-entry">
@@ -166,7 +168,7 @@ export default function AccountsLearnerHistoryModal({ learner, onClose }) {
                       <p>{entry.class_level} {entry.stream}</p>
                       <div className="accounts-history-money-row">
                         <div><span>Paid</span><strong className={hasAmount && paid === 0 ? "is-not-paid" : ""}>{hasAmount ? (paid === 0 ? "Not Paid" : formatMoney(paid)) : "Not recorded"}</strong></div>
-                        <div><span>Expected</span><strong>{formatMoney(expected)}</strong></div>
+                        <div><span>Total Due</span><strong>{formatMoney(totalDue)}</strong>{openingBalance > 0 ? <small>{formatMoney(openingBalance)} carried in</small> : null}</div>
                         <div><span>Balance</span><strong>{balance === 0 ? "Nil" : formatMoney(balance)}</strong></div>
                       </div>
                       <footer>

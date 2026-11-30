@@ -25,6 +25,7 @@ import AccountsPortalNav from "../components/AccountsPortalNav";
 import AccountsRecentTransactions from "../components/AccountsRecentTransactions";
 import AccountsRegisterPdfButton from "../components/AccountsRegisterPdfButton";
 import AccountsSettingsDrawer from "../components/AccountsSettingsDrawer";
+import AccountsTermClosingSummary from "../components/AccountsTermClosingSummary";
 import AccountsTodayCollections from "../components/AccountsTodayCollections";
 import AccountsTransactionSearch from "../components/AccountsTransactionSearch";
 import { matchesLearnerSearch } from "../learnerSearch";
@@ -111,6 +112,7 @@ export default function AccountsDashboard() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState(getInitialAccountsTheme);
   const [notice, setNotice] = useState({ type: "", text: "" });
+  const accountsReadOnly = Boolean(calendarPeriod?.is_read_only);
 
   useEffect(() => {
     document.title = "SPESS Accounts";
@@ -231,7 +233,7 @@ export default function AccountsDashboard() {
 
   useEffect(() => {
     loadRegister();
-  }, [loadRegister]);
+  }, [loadRegister, calendarPeriod?.is_read_only]);
 
   const updateFilter = (key, value) => {
     setFilters((current) => {
@@ -248,8 +250,21 @@ export default function AccountsDashboard() {
   };
 
   const updateRow = (learnerId, patch) => {
+    if (accountsReadOnly) return;
     setRows((current) => current.map((row) => Number(row.id) === Number(learnerId) ? { ...row, ...patch } : row));
     markDirty(Number(learnerId));
+  };
+
+  const handleCalendarWriteError = async (error) => {
+    if (["ACCOUNTS_PERIOD_CHANGED", "ACCOUNTS_PERIOD_CLOSED"].includes(error.code)) {
+      await loadMeta();
+      setNotice({
+        type: error.code === "ACCOUNTS_PERIOD_CLOSED" ? "info" : "error",
+        text: error.message,
+      });
+      return true;
+    }
+    return false;
   };
 
   const saveFees = async () => {
@@ -270,10 +285,7 @@ export default function AccountsDashboard() {
       setFeeConfigured(true);
       setNotice({ type: "success", text: `${filters.classLevel} ${filters.stream} fee setup saved.` });
     } catch (error) {
-      if (error.code === "ACCOUNTS_PERIOD_CHANGED") {
-        await loadMeta();
-        return;
-      }
+      if (await handleCalendarWriteError(error)) return;
       setNotice({ type: "error", text: error.message });
     } finally {
       setSavingFees(false);
@@ -307,10 +319,7 @@ export default function AccountsDashboard() {
       await loadRegister();
       setSummaryRefreshKey((current) => current + 1);
     } catch (error) {
-      if (error.code === "ACCOUNTS_PERIOD_CHANGED") {
-        await loadMeta();
-        return;
-      }
+      if (await handleCalendarWriteError(error)) return;
       setNotice({ type: "error", text: error.message });
     } finally {
       setSavingPayments(false);
@@ -341,6 +350,8 @@ export default function AccountsDashboard() {
   }, null), [rows]);
 
   const expectedFor = (row) => Number(row.residence_type === "Boarding" ? feeForm.boarding : feeForm.day) || 0;
+  const openingBalanceFor = (row) => Math.max(0, Number(row.opening_balance || 0));
+  const totalDueFor = (row) => openingBalanceFor(row) + expectedFor(row);
 
   const changePortalView = (nextView) => {
     if (activeView === "quick-entry" && nextView !== "quick-entry" && dirtyIds.length) {
@@ -400,6 +411,8 @@ export default function AccountsDashboard() {
                 ? "Financial intelligence"
               : activeView === "tracker"
                 ? `${filters.term} ${filters.year} tracker`
+              : activeView === "closing"
+                ? `${filters.term} ${filters.year} close`
               : activeView === "audit"
                 ? "Activity log"
                 : calendarPeriod
@@ -448,16 +461,23 @@ export default function AccountsDashboard() {
 
             {notice.text ? <div className={`accounts-notice is-${notice.type}`} role="status">{notice.text}</div> : null}
 
-            <section className={`accounts-fee-panel ${isOwner ? "" : "is-read-only"}`}>
+            {accountsReadOnly ? (
+              <div className="accounts-closed-period-notice" role="status">
+                <strong>{filters.term} {filters.year} is closed</strong>
+                <span>This ledger is read-only. Payments, residence sections and fee settings can still be reviewed.</span>
+              </div>
+            ) : null}
+
+            <section className={`accounts-fee-panel ${isOwner && !accountsReadOnly ? "" : "is-read-only"}`}>
               <div className="accounts-section-heading">
                 <div><span>{isOwner ? "Stream Setup" : "Owner Fee Setup"}</span><h2>{filters.classLevel} {filters.stream}</h2></div>
-                <span className={`accounts-state-pill ${feeConfigured ? "is-ready" : ""}`}>{feeConfigured ? "Configured" : "Setup required"}</span>
+                <span className={`accounts-state-pill ${feeConfigured ? "is-ready" : ""}`}>{accountsReadOnly ? "Read only" : feeConfigured ? "Configured" : "Setup required"}</span>
               </div>
               {isOwner ? (
                 <div className="accounts-fee-grid">
-                  <label><span>Day learner - Term amount</span><div className="accounts-money-input"><b>UGX</b><input type="number" min="0" step="1000" value={feeForm.day} onChange={(e) => setFeeForm((current) => ({ ...current, day: e.target.value }))} /></div></label>
-                  <label><span>Boarding learner - Term amount</span><div className="accounts-money-input"><b>UGX</b><input type="number" min="0" step="1000" value={feeForm.boarding} onChange={(e) => setFeeForm((current) => ({ ...current, boarding: e.target.value }))} /></div></label>
-                  <button type="button" className="accounts-secondary-button" onClick={saveFees} disabled={savingFees || !filters.stream}>{savingFees ? "Saving..." : "Save Fee Setup"}</button>
+                  <label><span>Day learner - Term amount</span><div className="accounts-money-input"><b>UGX</b><input type="number" min="0" step="1000" value={feeForm.day} disabled={accountsReadOnly} onChange={(e) => setFeeForm((current) => ({ ...current, day: e.target.value }))} /></div></label>
+                  <label><span>Boarding learner - Term amount</span><div className="accounts-money-input"><b>UGX</b><input type="number" min="0" step="1000" value={feeForm.boarding} disabled={accountsReadOnly} onChange={(e) => setFeeForm((current) => ({ ...current, boarding: e.target.value }))} /></div></label>
+                  <button type="button" className="accounts-secondary-button" onClick={saveFees} disabled={accountsReadOnly || savingFees || !filters.stream}>{savingFees ? "Saving..." : accountsReadOnly ? "Term Closed" : "Save Fee Setup"}</button>
                 </div>
               ) : (
                 <div className="accounts-fee-rates" aria-label="Owner configured fee rates">
@@ -515,11 +535,13 @@ export default function AccountsDashboard() {
 
               {loadingRegister ? <div className="accounts-empty-state">Loading learner register...</div> : rows.length ? (
                 <div className="accounts-ledger">
-                  <div className="accounts-ledger-head" aria-hidden="true"><span>#</span><span>Learner</span><span>Residence</span><span>Expected</span><span>Paid This Term</span><span>Balance</span></div>
+                  <div className="accounts-ledger-head" aria-hidden="true"><span>#</span><span>Learner</span><span>Residence</span><span>Total Due</span><span>Paid This Term</span><span>Balance</span></div>
                   {visibleRows.map(({ row, index }) => {
                     const expected = expectedFor(row);
+                    const openingBalance = openingBalanceFor(row);
+                    const totalDue = totalDueFor(row);
                     const paid = Number(row.amount_paid || 0);
-                    const balance = Math.max(0, expected - paid);
+                    const balance = Math.max(0, totalDue - paid);
                     const isDirty = dirtyIds.includes(Number(row.id));
                     const hasPaymentEntry = row.amount_paid !== "";
                     const isNotPaid = hasPaymentEntry && paid === 0;
@@ -542,19 +564,24 @@ export default function AccountsDashboard() {
                           ) : null}
                         </div>
                         <div className="accounts-residence-toggle" role="group" aria-label={`${row.learner_name} residence`}>
-                          {['Day', 'Boarding'].map((type) => <button key={type} type="button" className={row.residence_type === type ? "is-active" : ""} onClick={() => updateRow(row.id, { residence_type: type })}>{type}</button>)}
+                          {['Day', 'Boarding'].map((type) => <button key={type} type="button" disabled={accountsReadOnly} className={row.residence_type === type ? "is-active" : ""} onClick={() => updateRow(row.id, { residence_type: type })}>{type}</button>)}
                         </div>
-                        <span className="accounts-expected-cell">{feeConfigured ? formatMoney(expected) : "Not set"}</span>
+                        <div className="accounts-expected-cell">
+                          <strong>{feeConfigured ? formatMoney(totalDue) : openingBalance > 0 ? formatMoney(openingBalance) : "Not set"}</strong>
+                          {openingBalance > 0 ? <small>{formatMoney(openingBalance)} carried in</small> : <small>{feeConfigured ? `${formatMoney(expected)} term fee` : "Fee setup required"}</small>}
+                        </div>
                         <div className="accounts-payment-cell">
                           <span>Payment</span>
                           <div className="accounts-payment-mode" role="group" aria-label={`${row.learner_name} payment entry mode`}>
                             <button
                               type="button"
+                              disabled={accountsReadOnly}
                               className={!isNotPaid ? "is-active" : ""}
                               onClick={() => isNotPaid && updateRow(row.id, { amount_paid: "" })}
                             >Amount</button>
                             <button
                               type="button"
+                              disabled={accountsReadOnly}
                               className={isNotPaid ? "is-active is-not-paid" : ""}
                               onClick={() => updateRow(row.id, { amount_paid: "0" })}
                             >Not Paid</button>
@@ -569,6 +596,7 @@ export default function AccountsDashboard() {
                                 inputMode="numeric"
                                 pattern="[0-9,]*"
                                 autoComplete="off"
+                                disabled={accountsReadOnly}
                                 aria-label={`${row.learner_name} amount paid this term`}
                                 value={formatMoneyInput(row.amount_paid)}
                                 onChange={(e) => updateRow(row.id, {
@@ -578,7 +606,7 @@ export default function AccountsDashboard() {
                             </div>
                           )}
                         </div>
-                        <span className={`accounts-balance-cell ${balance === 0 && expected > 0 ? "is-cleared" : ""}`}>{feeConfigured ? formatMoney(balance) : "-"}</span>
+                        <span className={`accounts-balance-cell ${balance === 0 && totalDue > 0 ? "is-cleared" : ""}`}>{feeConfigured || openingBalance > 0 ? formatMoney(balance) : "-"}</span>
                       </article>
                     );
                   })}
@@ -591,6 +619,8 @@ export default function AccountsDashboard() {
               ) : <div className="accounts-empty-state">No active learners were found in this class and stream.</div>}
             </section>
           </div>
+        ) : activeView === "closing" && isOwner ? (
+          <AccountsTermClosingSummary refreshKey={summaryRefreshKey} />
         ) : activeView === "tracker" && isOwner ? (
           <AccountsFeesUpdateTracker
             filters={filters}
@@ -630,9 +660,9 @@ export default function AccountsDashboard() {
       </div>
 
       {activeView === "quick-entry" ? (
-        <div className="accounts-save-dock">
-          <span>{dirtyIds.length ? `${dirtyIds.length} unsaved row${dirtyIds.length === 1 ? "" : "s"}` : "Register saved"}</span>
-          <button type="button" className="accounts-primary-button" onClick={savePayments} disabled={savingPayments || !feeConfigured || !dirtyIds.length}>{savingPayments ? "Saving..." : "Save Accounts"}</button>
+        <div className={`accounts-save-dock ${accountsReadOnly ? "is-read-only" : ""}`}>
+          <span>{accountsReadOnly ? "Closed ledger · review only" : dirtyIds.length ? `${dirtyIds.length} unsaved row${dirtyIds.length === 1 ? "" : "s"}` : "Register saved"}</span>
+          <button type="button" className="accounts-primary-button" onClick={savePayments} disabled={accountsReadOnly || savingPayments || !feeConfigured || !dirtyIds.length}>{accountsReadOnly ? "Read Only" : savingPayments ? "Saving..." : "Save Accounts"}</button>
         </div>
       ) : null}
 

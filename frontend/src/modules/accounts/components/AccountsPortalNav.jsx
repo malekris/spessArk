@@ -18,6 +18,12 @@ const PORTAL_VIEWS = [
     description: "Track updated and untouched learners by class.",
   },
   {
+    id: "closing",
+    eyebrow: "Rollover control",
+    title: "Term Close",
+    description: "Check balances, untouched learners and calendar readiness.",
+  },
+  {
     id: "audit",
     eyebrow: "Account history",
     title: "Audit",
@@ -27,7 +33,7 @@ const PORTAL_VIEWS = [
 
 export default function AccountsPortalNav({ activeView, canAudit, onChange }) {
   const visibleViews = PORTAL_VIEWS.filter((view) => {
-    if (["tracker", "audit"].includes(view.id)) return canAudit;
+    if (["tracker", "closing", "audit"].includes(view.id)) return canAudit;
     return true;
   });
 

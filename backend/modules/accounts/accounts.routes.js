@@ -104,6 +104,7 @@ async function ensureAccountsSchemaReady() {
           term VARCHAR(20) NOT NULL,
           residence_type ENUM('Day','Boarding') NOT NULL,
           expected_amount_snapshot DECIMAL(12,2) NOT NULL,
+          opening_balance_snapshot DECIMAL(12,2) NOT NULL DEFAULT 0,
           amount_paid DECIMAL(12,2) DEFAULT NULL,
           updated_by VARCHAR(100) DEFAULT NULL,
           created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -112,6 +113,15 @@ async function ensureAccountsSchemaReady() {
           UNIQUE KEY uq_accounts_learner_term (learner_level, learner_id, academic_year, term),
           KEY idx_accounts_payment_scope (academic_year, term, class_level_snapshot, stream_snapshot),
           KEY idx_accounts_payment_learner (learner_level, learner_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS accounts_period_initializations (
+          academic_year INT NOT NULL,
+          term VARCHAR(20) NOT NULL,
+          initialized_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (academic_year, term)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
       `);
 
@@ -175,6 +185,19 @@ async function ensureAccountsSchemaReady() {
       `);
       if (!Number(avatarColumn?.count || 0)) {
         await pool.query("ALTER TABLE accounts_users ADD COLUMN avatar_url VARCHAR(1000) DEFAULT NULL AFTER email");
+      }
+
+      const [[openingBalanceColumn]] = await pool.query(`
+        SELECT COUNT(*) AS count
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'accounts_learner_payments'
+          AND COLUMN_NAME = 'opening_balance_snapshot'
+      `);
+      if (!Number(openingBalanceColumn?.count || 0)) {
+        await pool.query(
+          "ALTER TABLE accounts_learner_payments ADD COLUMN opening_balance_snapshot DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER expected_amount_snapshot"
+        );
       }
     })().catch((error) => {
       accountsSchemaReadyPromise = null;
@@ -328,6 +351,12 @@ const sendAccountsPeriodChanged = (res, currentPeriod) => res.status(409).json({
   current_period: currentPeriod,
 });
 
+const sendAccountsPeriodClosed = (res, currentPeriod) => res.status(423).json({
+  code: "ACCOUNTS_PERIOD_CLOSED",
+  message: `${currentPeriod.term} ${currentPeriod.year} is closed for editing because it is no longer in session.`,
+  current_period: currentPeriod,
+});
+
 function getKampalaDayEpochRange(now = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -386,6 +415,186 @@ async function loadScopedLearners(connection, classLevel, stream) {
     [classLevel, stream]
   );
   return rows || [];
+}
+
+async function loadAllActiveAccountsLearners(connection) {
+  const [rows] = await connection.query(`
+    SELECT
+      'O_LEVEL' AS learner_level,
+      id,
+      name AS learner_name,
+      UPPER(TRIM(class_level)) AS class_level,
+      TRIM(stream) AS stream
+    FROM students
+    WHERE COALESCE(NULLIF(status, ''), 'active') = 'active'
+      AND UPPER(TRIM(class_level)) IN ('S1','S2','S3','S4')
+
+    UNION ALL
+
+    SELECT
+      'A_LEVEL' AS learner_level,
+      id,
+      TRIM(CONCAT_WS(' ', first_name, NULLIF(last_name, ''))) AS learner_name,
+      UPPER(SUBSTRING_INDEX(TRIM(stream), ' ', 1)) AS class_level,
+      TRIM(SUBSTRING(TRIM(stream), LENGTH(SUBSTRING_INDEX(TRIM(stream), ' ', 1)) + 1)) AS stream
+    FROM alevel_learners
+    WHERE COALESCE(NULLIF(status, ''), 'active') = 'active'
+      AND UPPER(SUBSTRING_INDEX(TRIM(stream), ' ', 1)) IN ('S5','S6')
+  `);
+  return (rows || []).filter((row) => String(row.stream || "").trim());
+}
+
+const getAccountsPeriodNumber = (term) => Number(String(term || "").match(/\d+/)?.[0] || 0);
+const getLearnerLedgerKey = (learnerLevel, learnerId) => `${learnerLevel}:${Number(learnerId)}`;
+const getFeeScopeKey = (classLevel, stream) => `${String(classLevel || "").trim().toUpperCase()}|${String(stream || "").trim().toLowerCase()}`;
+
+async function loadPreviousAccountsBalances(connection, period) {
+  const [rows] = await connection.query(
+    `SELECT
+       learner_level,
+       learner_id,
+       residence_type,
+       CASE
+         WHEN previous_period_initialized = 1 THEN closing_balance
+         ELSE legacy_balance
+       END AS opening_balance
+     FROM (
+       SELECT
+         payments.learner_level,
+         payments.learner_id,
+         payments.residence_type,
+         GREATEST(
+           COALESCE(payments.opening_balance_snapshot, 0) + payments.expected_amount_snapshot - COALESCE(payments.amount_paid, 0),
+           0
+         ) AS closing_balance,
+         SUM(GREATEST(
+           payments.expected_amount_snapshot - COALESCE(payments.amount_paid, 0),
+           0
+         )) OVER (PARTITION BY payments.learner_level, payments.learner_id) AS legacy_balance,
+         CASE WHEN initialized.academic_year IS NULL THEN 0 ELSE 1 END AS previous_period_initialized,
+         ROW_NUMBER() OVER (
+           PARTITION BY payments.learner_level, payments.learner_id
+           ORDER BY payments.academic_year DESC,
+             FIELD(payments.term, 'Term 1', 'Term 2', 'Term 3') DESC,
+             payments.id DESC
+         ) AS period_rank
+       FROM accounts_learner_payments payments
+       LEFT JOIN accounts_period_initializations initialized
+         ON initialized.academic_year = payments.academic_year
+        AND initialized.term = payments.term
+       WHERE payments.academic_year < ?
+          OR (payments.academic_year = ? AND FIELD(payments.term, 'Term 1', 'Term 2', 'Term 3') < ?)
+     ) ranked
+     WHERE period_rank = 1`,
+    [period.year, period.year, getAccountsPeriodNumber(period.term)]
+  );
+  return new Map((rows || []).map((row) => [
+    getLearnerLedgerKey(row.learner_level, row.learner_id),
+    {
+      openingBalance: Math.max(0, Number(row.opening_balance || 0)),
+      residenceType: normalizeResidenceType(row.residence_type) || "Day",
+    },
+  ]));
+}
+
+async function loadAccountsFeeSettingsMap(connection, period) {
+  const [rows] = await connection.query(
+    `SELECT class_level, stream, day_amount, boarding_amount
+     FROM accounts_fee_settings
+     WHERE academic_year = ? AND term = ?`,
+    [period.year, period.term]
+  );
+  return new Map((rows || []).map((row) => [getFeeScopeKey(row.class_level, row.stream), row]));
+}
+
+async function ensureAccountsLedgerRows(
+  connection,
+  period,
+  learners,
+  { refreshOpeningBalances = false } = {}
+) {
+  if (!learners.length) return;
+  const [previousBalances, feeSettings] = await Promise.all([
+    loadPreviousAccountsBalances(connection, period),
+    loadAccountsFeeSettingsMap(connection, period),
+  ]);
+
+  const values = learners.map((learner) => {
+    const previous = previousBalances.get(getLearnerLedgerKey(learner.learner_level, learner.id));
+    const residenceType = previous?.residenceType || "Day";
+    const fees = feeSettings.get(getFeeScopeKey(learner.class_level, learner.stream));
+    const expectedAmount = Number(
+      residenceType === "Boarding" ? fees?.boarding_amount : fees?.day_amount
+    ) || 0;
+    return [
+      learner.learner_level,
+      Number(learner.id),
+      String(learner.learner_name || "Learner").trim().slice(0, 180),
+      String(learner.class_level || "").trim().toUpperCase(),
+      String(learner.stream || "").trim(),
+      period.year,
+      period.term,
+      residenceType,
+      expectedAmount,
+      Number(previous?.openingBalance || 0),
+    ];
+  });
+  const placeholders = values.map(() => "(?,?,?,?,?,?,?,?,?,?,NULL,NULL)").join(",");
+  const duplicateUpdates = [
+    "learner_name_snapshot = VALUES(learner_name_snapshot)",
+    "class_level_snapshot = VALUES(class_level_snapshot)",
+    "stream_snapshot = VALUES(stream_snapshot)",
+  ];
+  if (refreshOpeningBalances) {
+    duplicateUpdates.push("opening_balance_snapshot = VALUES(opening_balance_snapshot)");
+  }
+  const duplicateClause = `ON DUPLICATE KEY UPDATE ${duplicateUpdates.join(", ")}`;
+  await connection.query(
+    `INSERT IGNORE INTO accounts_learner_payments
+      (learner_level, learner_id, learner_name_snapshot, class_level_snapshot,
+       stream_snapshot, academic_year, term, residence_type,
+       expected_amount_snapshot, opening_balance_snapshot, amount_paid, updated_by)
+     VALUES ${placeholders}
+     ${duplicateClause}`,
+    values.flat()
+  );
+}
+
+async function ensureAccountsPeriodLedger(connection, period) {
+  const [[initialized]] = await connection.query(
+    `SELECT initialized_at
+     FROM accounts_period_initializations
+     WHERE academic_year = ? AND term = ?
+     LIMIT 1`,
+    [period.year, period.term]
+  );
+  const learners = await loadAllActiveAccountsLearners(connection);
+
+  if (initialized) {
+    const [existingRows] = await connection.query(
+      `SELECT learner_level, learner_id
+       FROM accounts_learner_payments
+       WHERE academic_year = ? AND term = ?`,
+      [period.year, period.term]
+    );
+    const existingKeys = new Set((existingRows || []).map((row) => (
+      getLearnerLedgerKey(row.learner_level, row.learner_id)
+    )));
+    const missingLearners = learners.filter((learner) => !existingKeys.has(
+      getLearnerLedgerKey(learner.learner_level, learner.id)
+    ));
+    if (missingLearners.length) {
+      await ensureAccountsLedgerRows(connection, period, missingLearners);
+    }
+    return;
+  }
+
+  await ensureAccountsLedgerRows(connection, period, learners, { refreshOpeningBalances: true });
+  await connection.query(
+    `INSERT IGNORE INTO accounts_period_initializations (academic_year, term)
+     VALUES (?, ?)`,
+    [period.year, period.term]
+  );
 }
 
 router.post("/login", limitAccountsLogin, async (req, res) => {
@@ -910,6 +1119,7 @@ router.get("/meta", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
     const currentPeriod = await loadCurrentAccountsPeriod();
+    await ensureAccountsPeriodLedger(pool, currentPeriod);
     const [rows] = await pool.query(`
       SELECT class_level, stream
       FROM (
@@ -945,6 +1155,7 @@ router.get("/funds-summary", async (req, res) => {
   try {
     await ensureAccountsSchemaReady();
     const currentPeriod = await loadCurrentAccountsPeriod();
+    await ensureAccountsPeriodLedger(pool, currentPeriod);
     const term = currentPeriod.term;
     const year = currentPeriod.year;
     const [[summary]] = await pool.query(
@@ -952,6 +1163,9 @@ router.get("/funds-summary", async (req, res) => {
          COALESCE(SUM(COALESCE(amount_paid, 0)), 0) AS totalCollected,
          COALESCE(SUM(CASE WHEN residence_type = 'Day' THEN COALESCE(amount_paid, 0) ELSE 0 END), 0) AS dayCollected,
          COALESCE(SUM(CASE WHEN residence_type = 'Boarding' THEN COALESCE(amount_paid, 0) ELSE 0 END), 0) AS hostelCollected,
+         COALESCE(SUM(opening_balance_snapshot), 0) AS openingBalance,
+         COALESCE(SUM(opening_balance_snapshot + expected_amount_snapshot), 0) AS totalDue,
+         COALESCE(SUM(GREATEST(opening_balance_snapshot + expected_amount_snapshot - COALESCE(amount_paid, 0), 0)), 0) AS outstandingBalance,
          SUM(CASE WHEN amount_paid > 0 THEN 1 ELSE 0 END) AS recordedEntries,
          SUM(CASE WHEN amount_paid = 0 THEN 1 ELSE 0 END) AS notPaidEntries,
          MAX(updated_at) AS updatedAt
@@ -966,6 +1180,9 @@ router.get("/funds-summary", async (req, res) => {
       total_collected: Number(summary?.totalCollected || 0),
       day_collected: Number(summary?.dayCollected || 0),
       hostel_collected: Number(summary?.hostelCollected || 0),
+      opening_balance: Number(summary?.openingBalance || 0),
+      total_due: Number(summary?.totalDue || 0),
+      outstanding_balance: Number(summary?.outstandingBalance || 0),
       recorded_entries: Number(summary?.recordedEntries || 0),
       not_paid_entries: Number(summary?.notPaidEntries || 0),
       updated_at: summary?.updatedAt || null,
@@ -974,6 +1191,70 @@ router.get("/funds-summary", async (req, res) => {
   } catch (error) {
     console.error("Accounts funds summary error:", error);
     return res.status(500).json({ message: "Failed to load the funds summary" });
+  }
+});
+
+router.get("/term-closing-summary", requireAccountsOwner, async (_req, res) => {
+  try {
+    await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    await ensureAccountsPeriodLedger(pool, currentPeriod);
+    res.set("Cache-Control", "private, no-store");
+
+    const [summaryResult, staffResult] = await Promise.all([
+      pool.query(
+        `SELECT
+           COUNT(*) AS total_learners,
+           SUM(CASE WHEN amount_paid IS NULL THEN 1 ELSE 0 END) AS untouched_learners,
+           SUM(CASE WHEN amount_paid IS NOT NULL THEN 1 ELSE 0 END) AS updated_learners,
+           COALESCE(SUM(COALESCE(amount_paid, 0)), 0) AS collections,
+           COALESCE(SUM(opening_balance_snapshot), 0) AS carried_in,
+           COALESCE(SUM(GREATEST(
+             opening_balance_snapshot + expected_amount_snapshot - COALESCE(amount_paid, 0),
+             0
+           )), 0) AS outstanding_balance
+         FROM accounts_learner_payments
+         WHERE academic_year = ? AND term = ?`,
+        [currentPeriod.year, currentPeriod.term]
+      ),
+      pool.query(
+        `SELECT
+           recorded_by_name,
+           COUNT(*) AS transaction_count,
+           COALESCE(SUM(CASE WHEN amount_change > 0 THEN amount_change ELSE 0 END), 0) AS collected,
+           SUM(CASE WHEN transaction_type IN ('payment_corrected','payment_cleared') THEN 1 ELSE 0 END) AS corrections,
+           MAX(created_at) AS last_activity_at
+         FROM (${PAYMENT_ACTIVITY_SOURCE_SQL}) activity
+         WHERE academic_year = ? AND term = ?
+         GROUP BY recorded_by_name
+         ORDER BY collected DESC, transaction_count DESC, recorded_by_name ASC`,
+        [currentPeriod.year, currentPeriod.term]
+      ),
+    ]);
+
+    const summary = summaryResult?.[0]?.[0] || {};
+    const staff = staffResult?.[0] || [];
+
+    return res.json({
+      current_period: currentPeriod,
+      summary: {
+        total_learners: Number(summary?.total_learners || 0),
+        untouched_learners: Number(summary?.untouched_learners || 0),
+        updated_learners: Number(summary?.updated_learners || 0),
+        collections: Number(summary?.collections || 0),
+        carried_in: Number(summary?.carried_in || 0),
+        outstanding_balance: Number(summary?.outstanding_balance || 0),
+      },
+      bursar_activity: (staff || []).map((row) => ({
+        ...row,
+        transaction_count: Number(row.transaction_count || 0),
+        collected: Number(row.collected || 0),
+        corrections: Number(row.corrections || 0),
+      })),
+    });
+  } catch (error) {
+    console.error("Accounts term closing summary error:", error);
+    return res.status(500).json({ message: "Failed to load the term closing summary" });
   }
 });
 
@@ -1043,7 +1324,11 @@ router.get("/insights/outstanding", async (req, res) => {
   try {
     await ensureAccountsSchemaReady();
     const currentPeriod = await loadCurrentAccountsPeriod();
-    const conditions = ["academic_year = ?", "term = ?", "expected_amount_snapshot > COALESCE(amount_paid, 0)"];
+    const conditions = [
+      "academic_year = ?",
+      "term = ?",
+      "opening_balance_snapshot + expected_amount_snapshot > COALESCE(amount_paid, 0)",
+    ];
     const params = [currentPeriod.year, currentPeriod.term];
     if (classLevel) {
       conditions.push("class_level_snapshot = ?");
@@ -1067,11 +1352,13 @@ router.get("/insights/outstanding", async (req, res) => {
          stream_snapshot AS stream,
          residence_type,
          expected_amount_snapshot AS expected_amount,
+         opening_balance_snapshot AS opening_balance,
+         opening_balance_snapshot + expected_amount_snapshot AS total_due,
          COALESCE(amount_paid, 0) AS amount_paid,
-         expected_amount_snapshot - COALESCE(amount_paid, 0) AS balance,
+         GREATEST(opening_balance_snapshot + expected_amount_snapshot - COALESCE(amount_paid, 0), 0) AS balance,
          updated_at,
          COUNT(*) OVER() AS total_learners,
-         SUM(expected_amount_snapshot - COALESCE(amount_paid, 0)) OVER() AS total_balance
+         SUM(GREATEST(opening_balance_snapshot + expected_amount_snapshot - COALESCE(amount_paid, 0), 0)) OVER() AS total_balance
        FROM accounts_learner_payments
        WHERE ${conditions.join(" AND ")}
        ORDER BY balance DESC, learner_name_snapshot ASC
@@ -1272,6 +1559,7 @@ router.get("/learners", async (req, res) => {
       year: currentPeriod.year,
     };
     const learners = await loadScopedLearners(pool, scope.classLevel, scope.stream);
+    await ensureAccountsLedgerRows(pool, currentPeriod, learners);
     const learnerLevel = getLearnerLevelForClass(scope.classLevel);
 
     const [[feeSetting]] = await pool.query(
@@ -1287,6 +1575,7 @@ router.get("/learners", async (req, res) => {
          alp.learner_id,
          alp.residence_type,
          alp.expected_amount_snapshot,
+         alp.opening_balance_snapshot,
          alp.amount_paid,
          COALESCE(staff.name, alp.updated_by) AS updated_by,
          alp.updated_at
@@ -1307,6 +1596,8 @@ router.get("/learners", async (req, res) => {
         ...learner,
         residence_type: payment?.residence_type || "Day",
         expected_amount: payment?.expected_amount_snapshot ?? null,
+        opening_balance: Number(payment?.opening_balance_snapshot || 0),
+        total_due: Number(payment?.opening_balance_snapshot || 0) + Number(payment?.expected_amount_snapshot || 0),
         amount_paid: payment?.amount_paid ?? null,
         payment_updated_by: payment?.updated_by || null,
         payment_updated_at: payment?.updated_at || null,
@@ -1399,6 +1690,8 @@ router.get("/learners/:learnerLevel/:learnerId/payment-history", async (req, res
          alp.stream_snapshot AS stream,
          alp.residence_type AS section,
          alp.expected_amount_snapshot AS expected_amount,
+         alp.opening_balance_snapshot AS opening_balance,
+         alp.opening_balance_snapshot + alp.expected_amount_snapshot AS total_due,
          alp.amount_paid,
          COALESCE(staff.name, alp.updated_by) AS saved_by,
          alp.created_at AS added_at,
@@ -1449,6 +1742,9 @@ router.put("/fee-settings", requireAccountsOwner, async (req, res) => {
     if (!accountsPeriodMatches(scope, currentPeriod)) {
       return sendAccountsPeriodChanged(res, currentPeriod);
     }
+    if (currentPeriod.is_read_only) {
+      return sendAccountsPeriodClosed(res, currentPeriod);
+    }
     await pool.query(
       `INSERT INTO accounts_fee_settings
         (academic_year, term, class_level, stream, day_amount, boarding_amount, updated_by)
@@ -1466,6 +1762,19 @@ router.put("/fee-settings", requireAccountsOwner, async (req, res) => {
         boardingAmount,
         req.accountsAdmin?.username || "accounts",
       ]
+    );
+
+    const learners = await loadScopedLearners(pool, scope.classLevel, scope.stream);
+    await ensureAccountsLedgerRows(pool, currentPeriod, learners);
+    await pool.query(
+      `UPDATE accounts_learner_payments
+       SET expected_amount_snapshot = CASE
+         WHEN residence_type = 'Boarding' THEN ?
+         ELSE ?
+       END
+       WHERE academic_year = ? AND term = ?
+         AND class_level_snapshot = ? AND stream_snapshot = ?`,
+      [boardingAmount, dayAmount, scope.year, scope.term, scope.classLevel, scope.stream]
     );
 
     await logAccountsAudit(
@@ -1494,6 +1803,9 @@ router.put("/payments/batch", async (req, res) => {
     if (!accountsPeriodMatches(scope, currentPeriod)) {
       return sendAccountsPeriodChanged(res, currentPeriod);
     }
+    if (currentPeriod.is_read_only) {
+      return sendAccountsPeriodClosed(res, currentPeriod);
+    }
     const [[feeSetting]] = await connection.query(
       `SELECT day_amount, boarding_amount
        FROM accounts_fee_settings
@@ -1506,6 +1818,7 @@ router.put("/payments/batch", async (req, res) => {
     }
 
     const scopedLearners = await loadScopedLearners(connection, scope.classLevel, scope.stream);
+    await ensureAccountsLedgerRows(connection, currentPeriod, scopedLearners);
     const learnersById = new Map(scopedLearners.map((row) => [Number(row.id), row]));
     const learnerLevel = getLearnerLevelForClass(scope.classLevel);
     const actorName = String(

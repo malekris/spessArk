@@ -63,9 +63,11 @@ export default function AccountsRegisterPdfButton({
       });
 
       const registerRows = rows.map((row, index) => {
-        const expected = Number(
+        const termFee = Number(
           row.residence_type === "Boarding" ? feeAmounts.boarding : feeAmounts.day
         ) || 0;
+        const openingBalance = Math.max(0, Number(row.opening_balance || 0));
+        const totalDue = openingBalance + termFee;
         const hasPayment = row.amount_paid !== "" && row.amount_paid !== null && row.amount_paid !== undefined;
         const paid = hasPayment ? Number(row.amount_paid || 0) : 0;
         return {
@@ -73,22 +75,22 @@ export default function AccountsRegisterPdfButton({
           name: row.learner_name || "-",
           gender: row.gender || "-",
           residence: row.residence_type || "Day",
-          expected,
+          totalDue,
           paid,
           hasPayment,
           isNotPaid: hasPayment && paid === 0,
-          balance: Math.max(0, expected - paid),
+          balance: Math.max(0, totalDue - paid),
         };
       });
 
       const totals = registerRows.reduce(
         (summary, row) => ({
-          expected: summary.expected + row.expected,
+          totalDue: summary.totalDue + row.totalDue,
           paid: summary.paid + row.paid,
           balance: summary.balance + row.balance,
           recorded: summary.recorded + (row.hasPayment ? 1 : 0),
         }),
-        { expected: 0, paid: 0, balance: 0, recorded: 0 }
+        { totalDue: 0, paid: 0, balance: 0, recorded: 0 }
       );
 
       doc.setTextColor(18, 33, 27);
@@ -119,13 +121,13 @@ export default function AccountsRegisterPdfButton({
       autoTable(doc, {
         startY: 34,
         margin: { left: 10, right: 10, bottom: 16 },
-        head: [["#", "Learner", "Gender", "Residence", "Expected (UGX)", "Paid (UGX)", "Balance (UGX)"]],
+        head: [["#", "Learner", "Gender", "Residence", "Total Due (UGX)", "Paid (UGX)", "Balance (UGX)"]],
         body: registerRows.map((row) => [
           row.index,
           row.name,
           row.gender,
           row.residence,
-          formatAmount(row.expected),
+          formatAmount(row.totalDue),
           row.isNotPaid ? "Not Paid" : row.hasPayment ? formatAmount(row.paid) : "",
           formatAmount(row.balance),
         ]),
@@ -134,7 +136,7 @@ export default function AccountsRegisterPdfButton({
           "STREAM TOTAL",
           "",
           "",
-          formatAmount(totals.expected),
+          formatAmount(totals.totalDue),
           formatAmount(totals.paid),
           formatAmount(totals.balance),
         ]],

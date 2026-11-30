@@ -67,7 +67,7 @@ export default function AccountsOutstandingBalances({ filters, refreshKey = 0, o
             <article key={`${learner.learner_level}-${learner.learner_id}`}>
               <button type="button" onClick={() => onSelectLearner?.({ ...learner, id: learner.learner_id })}>{learner.learner_name}</button>
               <span>{learner.class_level} {learner.stream} · {learner.residence_type === "Boarding" ? "Hostel" : "Day"}</span>
-              <div><small>Paid {money.format(Number(learner.amount_paid || 0))}</small><strong>{money.format(Number(learner.balance || 0))}</strong></div>
+              <div><small>Due {money.format(Number(learner.total_due || 0))} · Paid {money.format(Number(learner.amount_paid || 0))}</small><strong>{money.format(Number(learner.balance || 0))}</strong></div>
             </article>
           ))}
         </div>

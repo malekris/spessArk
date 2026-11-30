@@ -123,6 +123,7 @@
 .accounts-portal-card.is-quick-entry { --portal-accent: #36b98a; }
 .accounts-portal-card.is-insights { --portal-accent: #d2a82d; }
 .accounts-portal-card.is-tracker { --portal-accent: #4b94c5; }
+.accounts-portal-card.is-closing { --portal-accent: #b88a18; }
 .accounts-portal-card.is-settings { --portal-accent: #58a6d8; }
 .accounts-portal-card.is-audit { --portal-accent: #d36d78; }
 .accounts-portal-card:hover { border-color: color-mix(in srgb, var(--portal-accent) 50%, #2b4037); transform: translateY(-2px); box-shadow: 0 17px 34px rgba(17,26,22,.22); }
@@ -198,9 +199,15 @@
 .accounts-residence-toggle button { min-height: 38px; border: 0; background: transparent; color: #52605a; font-weight: 900; cursor: pointer; }
 .accounts-residence-toggle button.is-active { border-radius: 4px; background: #fff; color: var(--accounts-green); box-shadow: 0 1px 4px rgba(23,33,29,.12); }
 .accounts-expected-cell, .accounts-balance-cell { align-self: center; color: var(--accounts-muted); font-size: .78rem; font-weight: 850; }
-.accounts-expected-cell::before { content: "Expected: "; }
+.accounts-expected-cell::before { content: "Total Due: "; }
 .accounts-balance-cell::before { content: "Balance: "; }
 .accounts-balance-cell.is-cleared { color: var(--accounts-green); }
+.accounts-expected-cell strong, .accounts-expected-cell small { display: block; }
+.accounts-expected-cell strong { color: var(--accounts-ink); font-size: .8rem; }
+.accounts-expected-cell small { margin-top: .15rem; color: var(--accounts-muted); font-size: .62rem; line-height: 1.3; }
+.accounts-residence-toggle button:disabled,
+.accounts-payment-mode button:disabled,
+.accounts-money-input input:disabled { cursor: not-allowed; opacity: .72; }
 .accounts-payment-cell { display: grid; gap: .35rem; }
 .accounts-payment-cell > span { color: var(--accounts-muted); font-size: .7rem; font-weight: 900; text-transform: uppercase; }
 .accounts-payment-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; min-width: 0; padding: 2px; border-radius: 6px; background: #e6ebe8; }
@@ -585,6 +592,69 @@
 .accounts-settings-drawer .accounts-password-editor { padding: 1rem 0 0; border-top: 1px solid var(--accounts-line); border-left: 0; }
 .accounts-owner-settings-note { margin: 1rem; padding: .9rem 1rem; border-left: 3px solid #58a6d8; border-radius: 6px; background: #fff; color: var(--accounts-muted); font-size: .75rem; font-weight: 750; line-height: 1.5; }
 
+.accounts-closed-period-notice { display: grid; gap: .25rem; margin-top: .8rem; padding: .85rem 1rem; border: 1px solid #d8c98f; border-left: 4px solid var(--accounts-gold); border-radius: 6px; background: #fffaf0; color: #5d480f; box-shadow: var(--accounts-shadow-soft); }
+.accounts-closed-period-notice strong { font-size: .82rem; }
+.accounts-closed-period-notice span { font-size: .72rem; font-weight: 750; line-height: 1.45; }
+.accounts-save-dock.is-read-only { background: rgba(77, 67, 35, .97); }
+
+.accounts-closing-panel { min-width: 0; padding: 1rem; border: 1px solid #d6dfda; border-top: 4px solid var(--accounts-gold); border-radius: 8px; background: rgba(255,255,255,.96); box-shadow: var(--accounts-shadow); }
+.accounts-closing-header { display: grid; gap: .8rem; padding-bottom: 1rem; border-bottom: 1px solid var(--accounts-line); }
+.accounts-closing-header span, .accounts-closing-section-title span { color: var(--accounts-gold); font-size: .65rem; font-weight: 950; text-transform: uppercase; }
+.accounts-closing-header h2 { margin: .18rem 0 0; font-size: 1.3rem; }
+.accounts-closing-header p { margin: .35rem 0 0; color: var(--accounts-muted); font-size: .76rem; line-height: 1.5; }
+.accounts-closing-header button { width: 100%; min-height: 44px; border: 1px solid #c9d5cf; border-radius: 6px; background: #f6f8f7; color: var(--accounts-green-dark); font: inherit; font-size: .74rem; font-weight: 900; cursor: pointer; }
+.accounts-closing-header button:disabled { cursor: wait; opacity: .62; }
+.accounts-closing-error { margin-top: .9rem; padding: .8rem; border-left: 4px solid var(--accounts-danger); border-radius: 6px; background: #fff1f1; color: #7f1d1d; font-size: .76rem; font-weight: 850; }
+.accounts-calendar-readiness { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; margin-top: 1rem; padding: .9rem; border: 1px solid; border-radius: 7px; }
+.accounts-calendar-readiness.is-ready { border-color: #a9d5c4; background: #eff9f4; }
+.accounts-calendar-readiness.is-warning { border-color: #ddc77b; background: #fffaf0; }
+.accounts-readiness-status { min-width: 56px; height: 34px; display: grid; place-items: center; padding: 0 .5rem; border-radius: 5px; background: var(--accounts-green); color: #fff; font-size: .64rem; font-weight: 950; text-transform: uppercase; }
+.accounts-calendar-readiness.is-warning .accounts-readiness-status { background: var(--accounts-gold); color: #2b2106; }
+.accounts-calendar-readiness span, .accounts-calendar-readiness strong, .accounts-calendar-readiness p { display: block; }
+.accounts-calendar-readiness span { color: var(--accounts-muted); font-size: .62rem; font-weight: 950; text-transform: uppercase; }
+.accounts-calendar-readiness strong { margin-top: .2rem; font-size: .8rem; line-height: 1.35; }
+.accounts-calendar-readiness p, .accounts-calendar-readiness ul { margin: .3rem 0 0; color: var(--accounts-muted); font-size: .7rem; font-weight: 750; line-height: 1.45; }
+.accounts-calendar-readiness ul { padding-left: 1rem; }
+.accounts-closing-period { display: grid; gap: .8rem; margin-top: .9rem; padding: .9rem; border: 1px solid #2b4037; border-radius: 7px; background: #111a16; color: #f4f8f6; }
+.accounts-closing-period span, .accounts-closing-period strong, .accounts-closing-period small { display: block; }
+.accounts-closing-period > div:first-child > span { color: #9dafA6; font-size: .62rem; font-weight: 950; text-transform: uppercase; }
+.accounts-closing-period > div:first-child > strong { margin-top: .25rem; font-size: 1rem; }
+.accounts-closing-period > div:first-child > small { margin-top: .22rem; color: #a7b6af; font-size: .67rem; font-weight: 750; }
+.accounts-closing-progress > span { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; color: #b9c6c0; font-size: .68rem; font-weight: 800; }
+.accounts-closing-progress > span strong { color: #69d9b0; font-size: .95rem; }
+.accounts-closing-progress > div { height: 7px; margin-top: .45rem; overflow: hidden; border-radius: 4px; background: #31423a; }
+.accounts-closing-progress i { height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg, #b33d3d, #d2a82d 48%, #17805e); }
+.accounts-closing-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: .9rem; }
+.accounts-closing-stats article { --closing-accent: #58a6d8; position: relative; min-width: 0; min-height: 112px; overflow: hidden; padding: .8rem .8rem .8rem .95rem; border: 1px solid #d8e1dc; border-radius: 7px; background: #fff; box-shadow: var(--accounts-shadow-soft); }
+.accounts-closing-stats article::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--closing-accent); }
+.accounts-closing-stats .is-collected { --closing-accent: #17805e; grid-column: 1 / -1; }
+.accounts-closing-stats .is-balance { --closing-accent: #b33d3d; }
+.accounts-closing-stats .is-carried { --closing-accent: #b88a18; }
+.accounts-closing-stats .is-untouched { --closing-accent: #d36d78; }
+.accounts-closing-stats .is-updated { --closing-accent: #4b94c5; }
+.accounts-closing-stats span, .accounts-closing-stats strong, .accounts-closing-stats small { display: block; }
+.accounts-closing-stats span { color: var(--accounts-muted); font-size: .61rem; font-weight: 950; text-transform: uppercase; }
+.accounts-closing-stats strong { margin-top: .4rem; color: var(--accounts-ink); font-size: .98rem; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.accounts-closing-stats .is-collected strong { font-size: 1.35rem; }
+.accounts-closing-stats small { margin-top: .32rem; color: var(--accounts-muted); font-size: .63rem; font-weight: 750; line-height: 1.35; }
+.accounts-closing-activity { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--accounts-line); }
+.accounts-closing-section-title { display: flex; align-items: flex-end; justify-content: space-between; gap: .8rem; }
+.accounts-closing-section-title h3 { margin: .18rem 0 0; font-size: 1rem; }
+.accounts-closing-section-title > strong { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 5px; background: #eaf2ee; color: var(--accounts-green-dark); font-size: .75rem; }
+.accounts-closing-activity-list { display: grid; gap: .5rem; margin-top: .75rem; }
+.accounts-closing-activity-list article { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: center; padding: .75rem; border: 1px solid var(--accounts-line); border-radius: 7px; background: #f8faf9; }
+.accounts-closing-avatar { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--accounts-green); color: #fff; font-size: .76rem; font-weight: 950; box-shadow: 0 0 0 3px rgba(18,97,73,.13); }
+.accounts-closing-activity-list strong, .accounts-closing-activity-list span, .accounts-closing-activity-list small { display: block; }
+.accounts-closing-activity-list article > div:nth-child(2) strong { font-size: .8rem; }
+.accounts-closing-activity-list span { margin-top: .2rem; color: var(--accounts-muted); font-size: .64rem; font-weight: 750; line-height: 1.35; }
+.accounts-closing-activity-list article > div:last-child { grid-column: 2; }
+.accounts-closing-activity-list article > div:last-child strong { color: var(--accounts-green-dark); font-size: .78rem; }
+.accounts-closing-activity-list small { margin-top: .15rem; color: var(--accounts-muted); font-size: .61rem; }
+.accounts-closing-state { margin-top: .75rem; padding: 1.3rem .8rem; border: 1px dashed #bdc9c3; border-radius: 7px; color: var(--accounts-muted); font-size: .74rem; font-weight: 800; text-align: center; }
+.accounts-rollover-note { margin-top: 1rem; padding: .85rem 1rem; border-left: 4px solid #4b94c5; border-radius: 6px; background: #f2f8fb; }
+.accounts-rollover-note strong { color: #214f69; font-size: .78rem; }
+.accounts-rollover-note p { margin: .3rem 0 0; color: #51666f; font-size: .7rem; font-weight: 750; line-height: 1.5; }
+
 .accounts-idle-overlay { position: fixed; inset: 0; z-index: 120; display: grid; place-items: end center; padding-top: 3rem; background: rgba(8,20,16,.7); backdrop-filter: blur(8px); }
 .accounts-idle-dialog { width: 100%; padding: 1.2rem; border: 1px solid #d6dfda; border-bottom: 0; border-top: 4px solid var(--accounts-gold); border-radius: 8px 8px 0 0; background: #fff; color: #17211d; box-shadow: 0 -24px 70px rgba(8,20,16,.28); }
 .accounts-idle-badge { display: inline-flex; align-items: center; gap: .42rem; color: #7b5c0d; font-size: .65rem; font-weight: 950; text-transform: uppercase; }
@@ -717,6 +787,21 @@
 .accounts-app.theme-dark .accounts-tracker-learners article + article { border-color: #304139; }
 .accounts-app.theme-dark .accounts-tracker-learners button { color: #b8dfce; }
 .accounts-app.theme-dark .accounts-tracker-refresh { border-color: #3b594c; background: #1a3027; color: #b8dfce; }
+.accounts-app.theme-dark .accounts-closing-panel { border-color: #3b4738; background: #131f1a; }
+.accounts-app.theme-dark .accounts-closed-period-notice,
+.accounts-app.theme-dark .accounts-calendar-readiness.is-warning { border-color: #66562c; background: #282315; color: #e4d394; }
+.accounts-app.theme-dark .accounts-calendar-readiness.is-ready { border-color: #315746; background: #13271f; }
+.accounts-app.theme-dark .accounts-closing-stats article,
+.accounts-app.theme-dark .accounts-closing-activity-list article,
+.accounts-app.theme-dark .accounts-closing-state { border-color: #34473f; background: #18251f; }
+.accounts-app.theme-dark .accounts-closing-stats strong,
+.accounts-app.theme-dark .accounts-closing-section-title h3,
+.accounts-app.theme-dark .accounts-closing-activity-list article > div:nth-child(2) strong { color: #f4f8f6; }
+.accounts-app.theme-dark .accounts-closing-section-title > strong { background: #21372d; color: #b8dfce; }
+.accounts-app.theme-dark .accounts-closing-activity-list article > div:last-child strong { color: #8ed4b6; }
+.accounts-app.theme-dark .accounts-rollover-note { background: #14252d; }
+.accounts-app.theme-dark .accounts-rollover-note strong { color: #8ec6e5; }
+.accounts-app.theme-dark .accounts-rollover-note p { color: #a2b5be; }
 
 @media (max-width: 420px) {
   .accounts-app-brand small { max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -749,6 +834,13 @@
   .accounts-funds-stat strong { font-size: 1.05rem; }
   .accounts-portal-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .accounts-portal-card { padding: 1.15rem; }
+  .accounts-closing-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .accounts-closing-header button { width: auto; min-width: 130px; }
+  .accounts-closing-period { grid-template-columns: minmax(0, 1fr) minmax(260px, .8fr); align-items: center; }
+  .accounts-closing-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .accounts-closing-stats .is-collected { grid-column: auto; }
+  .accounts-closing-activity-list article { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .accounts-closing-activity-list article > div:last-child { grid-column: auto; text-align: right; }
   .accounts-staff-provision { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; }
   .accounts-staff-provision-copy, .accounts-staff-provision-message { grid-column: 1 / -1; }
   .accounts-staff-provision > button { min-width: 190px; padding: 0 1rem; }

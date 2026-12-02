@@ -34,6 +34,7 @@ export default function HomeSection() {
             <Link to="/ark" className="hero-action hero-action-ark">Open SPESS ARK</Link>
             <Link to="/vine/enter" className="hero-action hero-action-vine">Enter SPESS Vine</Link>
             <Link to="/reports" className="hero-action hero-action-reports">SPESS Reports</Link>
+            <Link to="/mail" className="hero-action hero-action-mail">SPESS MAIL</Link>
             <Link to="/status" className="hero-action hero-action-status">System Status</Link>
           </div>
         </div>

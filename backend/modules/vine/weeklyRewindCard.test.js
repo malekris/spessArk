@@ -10,9 +10,11 @@ import {
   renderWeeklyRewindCardSvg,
 } from "./weeklyRewindCard.js";
 
-test("weekly rewind uses Monday as its stable share key", () => {
+test("weekly rewind uses the previous complete Monday-Sunday week", () => {
   const period = getWeeklyRewindPeriod(new Date("2026-09-11T08:00:00.000Z"));
-  assert.equal(period.weekKey, "2026-09-07");
+  assert.equal(period.weekKey, "2026-08-31");
+  assert.equal(period.start.toISOString(), "2026-08-31T00:00:00.000Z");
+  assert.equal(period.end.toISOString(), "2026-09-06T23:59:59.999Z");
 });
 
 test("monthly rewind opens on the 28th and uses a stable month key", () => {
@@ -23,8 +25,9 @@ test("monthly rewind opens on the 28th and uses a stable month key", () => {
   assert.equal(period.start.getDate(), 1);
 });
 
-test("yearly rewind covers the end-of-year and early-January window", () => {
-  const december = getYearlyRewindPeriod(new Date("2026-12-25T08:00:00Z"));
+test("yearly rewind covers December and the early-January window", () => {
+  assert.equal(getYearlyRewindPeriod(new Date("2026-11-30T08:00:00Z")).available, false);
+  const december = getYearlyRewindPeriod(new Date("2026-12-01T08:00:00Z"));
   assert.equal(december.available, true);
   assert.equal(december.periodKey, "2026");
   const january = getYearlyRewindPeriod(new Date("2027-01-05T08:00:00Z"));

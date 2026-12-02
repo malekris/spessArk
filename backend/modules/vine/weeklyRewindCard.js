@@ -12,14 +12,18 @@ const escapeXml = (value) =>
 const clampStat = (value) => Math.max(0, Math.round(Number(value || 0)));
 
 export const getWeeklyRewindPeriod = (now = new Date()) => {
-  const end = new Date(now);
-  const start = new Date(now);
-  start.setDate(start.getDate() - 6);
+  // Rewinds are for a complete calendar week, rather than a rolling seven-day
+  // period. This keeps the displayed range and the stable share key aligned.
+  const currentWeekStart = new Date(now);
+  const day = currentWeekStart.getUTCDay();
+  currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() - (day === 0 ? 6 : day - 1));
+  currentWeekStart.setUTCHours(0, 0, 0, 0);
 
-  const weekStart = new Date(now);
-  const day = weekStart.getUTCDay();
-  weekStart.setUTCDate(weekStart.getUTCDate() - (day === 0 ? 6 : day - 1));
-  const weekKey = weekStart.toISOString().slice(0, 10);
+  const start = new Date(currentWeekStart);
+  start.setUTCDate(start.getUTCDate() - 7);
+  const end = new Date(currentWeekStart);
+  end.setUTCMilliseconds(-1);
+  const weekKey = start.toISOString().slice(0, 10);
 
   return { start, end, weekKey, periodKey: weekKey, available: true };
 };
@@ -46,7 +50,7 @@ export const getYearlyRewindPeriod = (now = new Date()) => {
   const month = current.getMonth();
   const day = current.getDate();
   const isJanuaryWindow = month === 0 && day <= 5;
-  const isDecemberWindow = month === 11 && day >= 25;
+  const isDecemberWindow = month === 11 && day >= 1;
   const targetYear = isJanuaryWindow ? current.getFullYear() - 1 : current.getFullYear();
   const start = new Date(targetYear, 0, 1);
   const end = targetYear === current.getFullYear()

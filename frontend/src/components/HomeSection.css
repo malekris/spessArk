@@ -6,9 +6,7 @@
 
 .hero {
   position: relative;
-  height: 84svh;
-  min-height: 540px;
-  max-height: 900px;
+  min-height: max(540px, 84svh);
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -35,7 +33,7 @@
   z-index: 1;
   width: min(1240px, calc(100% - 3rem));
   margin: 0 auto;
-  padding-top: 4.5rem;
+  padding: 7rem 0 3rem;
   color: #ffffff;
 }
 
@@ -150,6 +148,15 @@
   background: #8f6511;
 }
 
+.hero-action-mail {
+  background: #166534;
+  border-color: #86efac;
+}
+
+.hero-action-mail:hover {
+  background: #14532d;
+}
+
 .hero-action-status {
   color: #eef4f9;
   background: #263746;
@@ -159,6 +166,25 @@
 .hero-action-status:hover {
   background: #354b5d;
 }
+
+.home-section { background: #022c22; }
+.hero { background: #022c22; }
+.hero-image-shade {
+  background: linear-gradient(90deg, rgba(2, 44, 34, 0.92) 0%, rgba(3, 78, 54, 0.71) 48%, rgba(2, 44, 34, 0.52) 100%);
+}
+.hero-eyebrow, .hero-motto span { color: #bbf7d0; }
+.hero-motto strong { color: #fef3c7; }
+.hero-intro { color: #dcfce7; }
+.hero-action { border-radius: 999px; box-shadow: 0 12px 25px rgba(1, 35, 17, 0.24); }
+.hero-action-ark { background: #047857; border-color: #6ee7b7; }
+.hero-action-ark:hover { background: #065f46; }
+.hero-action-vine { background: #166534; border-color: #86efac; }
+.hero-action-vine:hover { background: #14532d; }
+.hero-action-reports { color: #fefce8; background: #a16207; border-color: #fde68a; }
+.hero-action-reports:hover { background: #854d0e; }
+.hero-action-status { background: rgba(6, 78, 59, 0.84); border-color: rgba(187, 247, 208, 0.55); }
+.hero-action-status:hover { background: #065f46; }
+.welcome-container { background: #ecfdf5; }
 
 .welcome-container {
   width: min(1240px, calc(100% - 3rem));
@@ -261,13 +287,12 @@
 
 @media (max-width: 620px) {
   .hero {
-    height: 86svh;
-    min-height: 520px;
+    min-height: max(520px, 86svh);
   }
 
   .hero-content {
     width: min(100% - 2rem, 1240px);
-    padding-top: 3.5rem;
+    padding: 6rem 0 2.5rem;
   }
 
   .hero-content h1 {
@@ -306,8 +331,7 @@
 
 @media (max-height: 620px) and (min-width: 700px) {
   .hero {
-    height: 92svh;
-    min-height: 500px;
+    min-height: max(500px, 92svh);
   }
 
   .hero-content h1 {
@@ -321,4 +345,33 @@
   .hero-actions {
     margin-top: 1.2rem;
   }
+}
+
+/* Keep the light botanical Who We Are panel high-contrast. */
+.welcome-container {
+  position: relative;
+  isolation: isolate;
+  margin-top: 0;
+  padding: 5.5rem min(3.2rem, 5vw) 6rem;
+  background:
+    radial-gradient(circle at 6% 12%, rgba(134, 239, 172, 0.32), transparent 22%),
+    linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1px solid #bbf7d0;
+  border-top: 0;
+  box-shadow: 0 22px 52px rgba(1, 35, 17, 0.12);
+}
+
+.welcome-heading span { color: #047857; }
+.welcome-heading h2 { color: #14532d; }
+.welcome-profile { border-left-color: #16a34a; }
+.welcome-profile p { color: #365c49; }
+.welcome-profile .welcome-lead { color: #14532d; }
+.school-facts { border-color: #86efac; }
+.school-facts div { border-color: #86efac; }
+.school-facts dt { color: #047857; }
+.school-facts dd { color: #14532d; }
+
+@media (max-width: 620px) {
+  .welcome-container { padding: 4rem 1.25rem; }
+  .school-facts div, .school-facts div:first-child { border-color: #86efac; }
 }

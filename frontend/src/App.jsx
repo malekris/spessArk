@@ -69,6 +69,7 @@ const VineEntrySplash = lazy(() => import("./modules/vine/pages/VineEntrySplash"
 const ParentsEntry = lazy(() => import("./modules/parents/pages/ParentsEntry"));
 const ParentsPortal = lazy(() => import("./modules/parents/pages/ParentsPortal"));
 const SystemStatusPage = lazy(() => import("./pages/SystemStatusPage"));
+const SpessMailComingSoon = lazy(() => import("./pages/SpessMailComingSoon"));
 
 function RouteLoadingScreen({ pathname }) {
   if (pathname.startsWith("/ark/accounts")) {
@@ -172,6 +173,7 @@ function App() {
     <Route path="/status" element={<SystemStatusPage />} />
     <Route path="/reports" element={<ParentsEntry />} />
     <Route path="/reports/portal" element={<ParentsPortal />} />
+    <Route path="/mail" element={<SpessMailComingSoon />} />
   
     {/* 🔐 ARK system */}
     <Route

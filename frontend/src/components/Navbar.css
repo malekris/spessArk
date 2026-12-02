@@ -169,3 +169,23 @@
     display: none;
   }
 }
+
+/* Forest-green public homepage theme */
+.site-nav {
+  background: rgba(2, 44, 34, 0.86);
+  border-bottom-color: rgba(187, 247, 208, 0.2);
+}
+.site-nav-brand small { color: #bbf7d0; }
+.site-nav-links > a { color: #d1fae5; }
+.site-nav-links > a:hover { color: #f0fdf4; }
+.site-nav-links > .site-nav-ark {
+  color: #052e16;
+  background: #dcfce7;
+  border-color: #bbf7d0;
+}
+.site-nav-links > .site-nav-ark:hover { background: #bbf7d0; }
+.site-nav-menu-toggle { border-color: rgba(187, 247, 208, 0.45); }
+@media (max-width: 760px) {
+  .site-nav-links { background: #052e16; border-color: rgba(187, 247, 208, 0.26); }
+  .site-nav-links > a { border-bottom-color: rgba(187, 247, 208, 0.16); }
+}

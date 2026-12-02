@@ -578,6 +578,43 @@
 
 .homepage-mobile-actions { display: none; }
 
+/* Forest-green public homepage theme */
+.homepage-experience { background: #ecfdf5; }
+.homepage-why { color: #ecfdf5; background: linear-gradient(135deg, #052e16, #064e3b 54%, #065f46); }
+.homepage-section-heading > span, .homepage-card-index { color: #86efac; }
+.homepage-section-heading h2, .homepage-why-card h3 { color: #f0fdf4; }
+.homepage-section-heading p, .homepage-why-card p { color: #d1fae5; }
+.homepage-why-card { border-color: rgba(187, 247, 208, 0.25); background: rgba(2, 44, 34, 0.36); }
+.homepage-why-card:hover, .homepage-why-card.is-expanded { border-color: #86efac; }
+.homepage-pathways { background: #f0fdf4; }
+.homepage-pathways .homepage-section-heading h2, .homepage-pathways .homepage-section-intro { color: #14532d; }
+.homepage-pathways .homepage-section-heading > span { color: #047857; }
+.homepage-pathway-card { border-color: #bbf7d0; background: #fff; box-shadow: 0 16px 34px rgba(6, 78, 59, 0.09); }
+.homepage-pathway-card h3 { color: #14532d; }
+.homepage-pathway-card p, .homepage-pathway-card li { color: #3f6654; }
+.homepage-leadership { background: #dcfce7; }
+.homepage-leadership-card { border-color: #86efac; background: #f0fdf4; box-shadow: 0 22px 50px rgba(6, 78, 59, 0.12); }
+.homepage-leadership-copy h2, .homepage-leadership-signature strong { color: #14532d; }
+.homepage-leadership-copy blockquote, .homepage-leadership-signature span { color: #3f6654; }
+.homepage-platforms { background: #022c22; }
+.homepage-platform-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.homepage-platform-card { border-color: rgba(187, 247, 208, 0.23); background: linear-gradient(145deg, #064e3b, #052e16); }
+.homepage-platform-card.green { background: linear-gradient(145deg, #166534, #052e16); }
+.homepage-platform-card h3 { color: #f0fdf4; }
+.homepage-platform-card p { color: #d1fae5; }
+.homepage-platform-card a { color: #bbf7d0; border-top-color: rgba(187, 247, 208, 0.23); }
+.homepage-platform-mark { background: #047857; }
+.homepage-platform-card.green .homepage-platform-mark { background: #22c55e; color: #052e16; }
+.homepage-platform-card.gold .homepage-platform-mark { background: #fbbf24; color: #422006; }
+.homepage-faq { background: #064e3b; }
+.homepage-faq .homepage-section-heading h2, .homepage-faq-list summary { color: #f0fdf4; }
+.homepage-faq .homepage-section-heading p, .homepage-faq-list details p { color: #d1fae5; }
+.homepage-faq-list, .homepage-faq-list details { border-color: rgba(187, 247, 208, 0.25); }
+.homepage-faq-contact, .homepage-faq-toggle { color: #fde68a; }
+@media (max-width: 1100px) and (min-width: 921px) {
+  .homepage-platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 920px) {
   .homepage-why-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .homepage-platform-grid { grid-template-columns: 1fr; }

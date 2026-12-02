@@ -217,3 +217,13 @@
     max-width: 115px;
   }
 }
+
+.school-updates-section { color: #ecfdf5; background: #052e16; border-color: rgba(187, 247, 208, 0.18); }
+.school-updates-heading > span, .school-update-label { color: #86efac; }
+.school-updates-heading h2, .spess-news-copy h3, .important-dates h3, .important-date-row strong { color: #f0fdf4; }
+.school-updates-heading p, .spess-news-copy p, .important-date-row span { color: #d1fae5; }
+.school-updates-grid { border-color: rgba(187, 247, 208, 0.22); background: #064e3b; box-shadow: 0 22px 55px rgba(1, 35, 17, 0.32); }
+.spess-news-story { background: #064e3b; }
+.important-dates { background: #022c22; border-color: rgba(187, 247, 208, 0.22); }
+.important-dates-year, .important-date-row.active strong, .important-date-row.active time { color: #fde68a; border-color: rgba(253, 230, 138, 0.44); }
+.important-dates-list, .important-date-row { border-color: rgba(187, 247, 208, 0.18); }

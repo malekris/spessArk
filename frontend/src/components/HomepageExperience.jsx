@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useSiteVisuals } from "../utils/siteVisuals";
 import "./HomepageExperience.css";
 
-const platformTone = (key) => ({ ark: "blue", vine: "green", reports: "gold" }[key] || "blue");
+const platformTone = (key) => ({ ark: "blue", vine: "green", reports: "gold", mail: "green" }[key] || "blue");
 
 const QuickLink = ({ action, className = "" }) => {
   const content = (

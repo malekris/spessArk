@@ -332,6 +332,7 @@ const VINE_SITE_VISUAL_DEFAULT_HOMEPAGE_CONTENT = {
       { key: "ark", title: "SPESS ARK", body: "Academic workflows, teacher tools, marks, and school administration in one place.", cta: "Open ARK", href: "/ark" },
       { key: "vine", title: "SPESS Vine", body: "A school community space for communication, learning, news, and participation.", cta: "Enter Vine", href: "/vine/enter" },
       { key: "reports", title: "SPESS Reports", body: "Secure access for families to view learner progress and released school reports.", cta: "View reports", href: "/reports" },
+      { key: "mail", title: "SPESS MAIL", body: "A new school inbox for the messages that matter—coming soon.", cta: "Coming soon", href: "/mail" },
     ],
   },
   headteacher: {
@@ -353,6 +354,7 @@ const VINE_SITE_VISUAL_DEFAULT_HOMEPAGE_CONTENT = {
     { key: "ark", label: "ARK", href: "/ark" },
     { key: "vine", label: "Vine", href: "/vine/enter" },
     { key: "reports", label: "Reports", href: "/reports" },
+    { key: "mail", label: "Mail", href: "/mail" },
     { key: "contact", label: "Contact", href: "#contact" },
   ],
 };

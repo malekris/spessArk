@@ -202,3 +202,16 @@
     padding: 1.25rem;
   }
 }
+
+.contact-section { color: #ecfdf5; background: #052e16; }
+.contact-banner::before { background: linear-gradient(90deg, rgba(2, 44, 34, 0.9), rgba(2, 44, 34, 0.46)); }
+.contact-banner h2 span, .contact-card-index, .contact-email-note a { color: #fde68a; }
+.contact-banner p, .card-sub, .contact-email-note { color: #d1fae5; }
+.contact-grid { background: rgba(187, 247, 208, 0.2); border-color: rgba(187, 247, 208, 0.2); box-shadow: 0 22px 55px rgba(1, 35, 17, 0.34); }
+.contact-card { background: #064e3b; }
+.card-header h3 { color: #f0fdf4; }
+.embed-wrapper { background: #022c22; border-color: rgba(187, 247, 208, 0.28); }
+.contact-form input, .contact-form textarea { color: #ecfdf5; background: #022c22; border-color: rgba(187, 247, 208, 0.32); }
+.contact-form input:focus, .contact-form textarea:focus { border-color: #86efac; box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.17); }
+.submit-btn { background: #22c55e; border-color: #86efac; color: #052e16; }
+.submit-btn:hover { background: #4ade80; }

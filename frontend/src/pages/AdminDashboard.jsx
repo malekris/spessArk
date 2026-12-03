@@ -5452,7 +5452,10 @@ export default function AdminDashboard() {
             </button>
           </div>
 
-          <PromotionPanel onPromotionComplete={refreshDashboardAfterPromotion} />
+          <PromotionPanel
+            onPromotionComplete={refreshDashboardAfterPromotion}
+            requestAdminReauth={requestAdminReauth}
+          />
         </section>
       );
     }

@@ -14,7 +14,7 @@ const formatDateTime = (value) => {
 
 const defaultAcademicYear = String(new Date().getFullYear());
 
-export default function PromotionPanel({ onPromotionComplete }) {
+export default function PromotionPanel({ onPromotionComplete, requestAdminReauth }) {
   const [tab, setTab] = useState("promote");
 
   const [form, setForm] = useState({
@@ -41,6 +41,15 @@ export default function PromotionPanel({ onPromotionComplete }) {
   const [historyTotal, setHistoryTotal] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+
+  const [rollbackForm, setRollbackForm] = useState({
+    stream: "North",
+    academicYear: defaultAcademicYear,
+  });
+  const [rollbackPreview, setRollbackPreview] = useState(null);
+  const [rollbackLoading, setRollbackLoading] = useState(false);
+  const [rollbackError, setRollbackError] = useState("");
+  const [rollbackNotice, setRollbackNotice] = useState("");
 
   const [graduatedSearch, setGraduatedSearch] = useState("");
   const [graduatedYear, setGraduatedYear] = useState(defaultAcademicYear);
@@ -211,6 +220,89 @@ export default function PromotionPanel({ onPromotionComplete }) {
     } finally {
       setHistoryLoading(false);
     }
+  };
+
+  const updateRollbackForm = (field, value) => {
+    setRollbackForm((previous) => ({ ...previous, [field]: value }));
+    setRollbackPreview(null);
+    setRollbackError("");
+    setRollbackNotice("");
+  };
+
+  const handleRollbackPreview = async () => {
+    setRollbackLoading(true);
+    setRollbackError("");
+    setRollbackNotice("");
+    try {
+      const params = new URLSearchParams({
+        stream: rollbackForm.stream,
+        academicYear: rollbackForm.academicYear.trim(),
+      });
+      const data = await adminFetch(
+        `/api/admin/promotions/rollback/s1/preview?${params.toString()}`
+      );
+      setRollbackPreview(data);
+    } catch (err) {
+      console.error("S1 promotion rollback preview error:", err);
+      setRollbackPreview(null);
+      setRollbackError(err.message || "Failed to preview the S1 promotion rollback.");
+    } finally {
+      setRollbackLoading(false);
+    }
+  };
+
+  const executeRollback = async () => {
+    const promotionIds = Array.isArray(rollbackPreview?.promotionIds)
+      ? rollbackPreview.promotionIds
+      : [];
+    if (promotionIds.length === 0) return;
+
+    setRollbackLoading(true);
+    setRollbackError("");
+    setRollbackNotice("");
+    try {
+      const data = await adminFetch("/api/admin/promotions/rollback/s1/execute", {
+        method: "POST",
+        body: {
+          stream: rollbackForm.stream,
+          academicYear: rollbackForm.academicYear.trim(),
+          promotionIds,
+        },
+      });
+      setRollbackPreview(null);
+      setRollbackNotice(data.message || "The S1 promotion batch was restored safely.");
+      await fetchHistory();
+      if (onPromotionComplete) {
+        try {
+          await onPromotionComplete(data);
+        } catch (refreshError) {
+          console.warn("Dashboard refresh after promotion rollback failed:", refreshError);
+        }
+      }
+    } catch (err) {
+      console.error("S1 promotion rollback error:", err);
+      const message = err.message || "Failed to restore the S1 promotion batch.";
+      await handleRollbackPreview();
+      setRollbackError(message);
+    } finally {
+      setRollbackLoading(false);
+    }
+  };
+
+  const handleRollbackRequest = () => {
+    const eligibleCount = Number(rollbackPreview?.eligibleCount || 0);
+    if (eligibleCount <= 0 || typeof requestAdminReauth !== "function") return;
+    const confirmed = window.confirm(
+      `Restore ${eligibleCount} learners from S2 back to S1 ${rollbackForm.stream}?\n\n` +
+      "Only the matching S1 to S2 promotion records will be reversed. Existing S2 learners and marks will remain untouched."
+    );
+    if (!confirmed) return;
+
+    requestAdminReauth({
+      title: "Confirm Promotion Rollback",
+      description: `Re-enter your admin password to restore ${eligibleCount} learners to S1 ${rollbackForm.stream}.`,
+      onApproved: executeRollback,
+    });
   };
 
   const fetchGraduated = async () => {
@@ -482,6 +574,107 @@ export default function PromotionPanel({ onPromotionComplete }) {
 
       {tab === "history" && (
         <>
+          <section className="promotion-rollback-card" aria-labelledby="promotion-rollback-title">
+            <div className="promotion-rollback-header">
+              <div>
+                <span className="promotion-transition-eyebrow">Recovery</span>
+                <h3 id="promotion-rollback-title">Undo an S1 to S2 promotion</h3>
+                <p>Preview first. The original S2 register and all learner marks stay untouched.</p>
+              </div>
+              <span className="promotion-rollback-lock">Admin confirmation required</span>
+            </div>
+
+            <div className="promotion-secondary-filters promotion-rollback-filters">
+              <label className="promotion-field">
+                <span>Original S1 stream</span>
+                <select
+                  className="promotion-control promotion-select"
+                  value={rollbackForm.stream}
+                  onChange={(event) => updateRollbackForm("stream", event.target.value)}
+                >
+                  {STREAM_OPTIONS.map((stream) => (
+                    <option key={stream} value={stream}>{stream}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="promotion-field">
+                <span>Promotion year</span>
+                <input
+                  className="promotion-control"
+                  type="text"
+                  inputMode="numeric"
+                  value={rollbackForm.academicYear}
+                  onChange={(event) => updateRollbackForm("academicYear", event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={handleRollbackPreview}
+                disabled={rollbackLoading || !rollbackForm.academicYear.trim()}
+              >
+                {rollbackLoading ? "Checking…" : "Preview Rollback"}
+              </button>
+            </div>
+
+            {rollbackError && <div className="panel-alert panel-alert-error">{rollbackError}</div>}
+            {rollbackNotice && <div className="panel-alert panel-alert-success">{rollbackNotice}</div>}
+
+            {rollbackPreview && (
+              <div className="promotion-rollback-preview">
+                <div className="promotion-preview-metrics">
+                  <div><span>Matching records</span><strong>{rollbackPreview.total || 0}</strong></div>
+                  <div><span>Safe to restore</span><strong>{rollbackPreview.eligibleCount || 0}</strong></div>
+                  <div><span>Blocked changes</span><strong>{rollbackPreview.blockedCount || 0}</strong></div>
+                </div>
+
+                {Array.isArray(rollbackPreview.learners) && rollbackPreview.learners.length > 0 ? (
+                  <div className="teachers-table-wrapper promotion-rollback-table">
+                    <table className="teachers-table">
+                      <thead>
+                        <tr>
+                          <th>Learner</th>
+                          <th>Promotion</th>
+                          <th>Current record</th>
+                          <th>Recovery</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rollbackPreview.learners.map((learner) => (
+                          <tr key={learner.promotionId}>
+                            <td><strong>{learner.studentName}</strong></td>
+                            <td>{learner.fromClassLevel} {learner.fromStream} → {learner.toClassLevel} {learner.toStream}</td>
+                            <td>{learner.currentClassLevel} {learner.currentStream}</td>
+                            <td>
+                              <span className={learner.eligible ? "rollback-ready" : "rollback-blocked"}>
+                                {learner.eligible ? "Ready" : learner.blockedReason}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="muted-text">No matching S1 to S2 promotion records were found.</p>
+                )}
+
+                {Number(rollbackPreview.eligibleCount || 0) > 0 && (
+                  <button
+                    type="button"
+                    className="danger-btn promotion-rollback-action"
+                    onClick={handleRollbackRequest}
+                    disabled={rollbackLoading}
+                  >
+                    {rollbackLoading
+                      ? "Restoring…"
+                      : `Restore ${rollbackPreview.eligibleCount} Learners to S1`}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
           <div className="promotion-secondary-filters">
             <label className="promotion-field">
               <span>Academic year</span>

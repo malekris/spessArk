@@ -4737,6 +4737,102 @@
   letter-spacing: 0;
 }
 
+.promotion-rollback-card {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  border-radius: 8px;
+  background: rgba(69, 10, 10, 0.16);
+}
+
+.promotion-rollback-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.promotion-rollback-header h3 {
+  margin: 0.2rem 0 0;
+  color: #f8fafc;
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.promotion-rollback-header p {
+  margin: 0.35rem 0 0;
+  color: #a7b4c8;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.promotion-rollback-lock {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  border-radius: 6px;
+  color: #fde68a;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.promotion-secondary-filters.promotion-rollback-filters {
+  margin: 0 0 0.9rem;
+  padding: 0.85rem;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 7px;
+}
+
+.promotion-rollback-preview .promotion-preview-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.promotion-rollback-table {
+  max-height: 360px;
+  margin-bottom: 0.9rem;
+  overflow: auto;
+}
+
+.rollback-ready,
+.rollback-blocked {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.rollback-ready {
+  color: #86efac;
+}
+
+.rollback-blocked {
+  color: #fca5a5;
+}
+
+.promotion-rollback-action {
+  min-height: 46px;
+  padding: 0.7rem 1rem;
+  border: 1px solid rgba(248, 113, 113, 0.48);
+  border-radius: 7px;
+  background: #b91c1c;
+  color: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 900;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.promotion-rollback-action:hover:not(:disabled) {
+  background: #dc2626;
+}
+
+.promotion-rollback-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .graduated-pdf-action {
   display: grid;
   gap: 0.35rem;
@@ -6336,6 +6432,33 @@
   color: #92400e;
 }
 
+.admin-root.mode-light .promotion-rollback-card {
+  border-color: rgba(185, 28, 28, 0.22);
+  background: #fffafa;
+}
+
+.admin-root.mode-light .promotion-rollback-header h3 {
+  color: #17251c;
+}
+
+.admin-root.mode-light .promotion-rollback-header p {
+  color: #64766c;
+}
+
+.admin-root.mode-light .promotion-rollback-lock {
+  border-color: rgba(180, 83, 9, 0.26);
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.admin-root.mode-light .rollback-ready {
+  color: #166534;
+}
+
+.admin-root.mode-light .rollback-blocked {
+  color: #b91c1c;
+}
+
 .admin-root.mode-light .graduated-pdf-error {
   color: #b91c1c;
 }
@@ -6566,6 +6689,33 @@
   .promotion-transition-banner {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .promotion-rollback-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .promotion-rollback-lock {
+    align-self: flex-start;
+  }
+
+  .promotion-secondary-filters.promotion-rollback-filters {
+    margin-inline: 0;
+    padding-inline: 0.85rem;
+  }
+
+  .promotion-rollback-preview .promotion-preview-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .promotion-rollback-preview .promotion-preview-metrics > div + div {
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    border-left: 0;
+  }
+
+  .promotion-rollback-action {
+    width: 100%;
   }
 
   .promotion-transition-banner > div:last-child {

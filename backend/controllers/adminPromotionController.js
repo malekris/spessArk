@@ -3,6 +3,8 @@ import {
   getGraduatedStudents,
   getPromotionHistory,
   previewPromotions,
+  previewS1PromotionRollback,
+  rollbackS1Promotions,
 } from "../services/promotionService.js";
 import { pool } from "../server.js";
 import { queueAdminYearSnapshotRefresh } from "../services/adminYearSnapshotService.js";
@@ -145,5 +147,66 @@ export async function getPromotionHistoryController(req, res) {
   } catch (err) {
     console.error("Get promotion history error:", err);
     return res.status(500).json({ message: "Failed to load promotion history" });
+  }
+}
+
+export async function previewS1PromotionRollbackController(req, res) {
+  try {
+    const stream = resolveStream(req.query);
+    const academicYear = resolveAcademicYear(req.query);
+    const result = await previewS1PromotionRollback({ stream, academicYear });
+
+    if (!result.ok) return res.status(400).json(result);
+    return res.json(result);
+  } catch (err) {
+    console.error("S1 promotion rollback preview error:", err);
+    return res.status(500).json({ message: "Failed to preview the S1 promotion rollback" });
+  }
+}
+
+export async function rollbackS1PromotionsController(req, res) {
+  try {
+    const stream = resolveStream(req.body);
+    const academicYear = resolveAcademicYear(req.body);
+    const promotionIds = req.body?.promotionIds;
+    const adminUserId = Number(req.admin?.id || 1);
+    const ipAddress = extractClientIp(req);
+
+    const result = await rollbackS1Promotions({
+      stream,
+      academicYear,
+      promotionIds,
+    });
+
+    if (!result.ok) {
+      const status = ["ROLLBACK_SELECTION_CHANGED", "ROLLBACK_STATE_CHANGED"].includes(result.error)
+        ? 409
+        : 400;
+      return res.status(status).json(result);
+    }
+
+    try {
+      await logAuditEvent({
+        userId: adminUserId,
+        userRole: "admin",
+        action: "ROLLBACK_S1_PROMOTION",
+        entityType: "stream",
+        entityId: null,
+        description:
+          `Reversed S1 to S2 promotion for ${stream}, ${academicYear}: restored=${result.restoredCount}, marks_preserved=${result.preservedMarksCount}`,
+        ipAddress,
+      });
+    } catch (auditError) {
+      console.warn("S1 promotion rollback audit failed:", auditError.message);
+    }
+
+    queueAdminYearSnapshotRefresh(pool, "olevel-promotion-rollback");
+    return res.json({
+      ...result,
+      message: `${result.restoredCount} learners were safely restored to S1. Existing S2 learners and marks were not changed.`,
+    });
+  } catch (err) {
+    console.error("S1 promotion rollback error:", err);
+    return res.status(500).json({ message: "Failed to restore the S1 promotion batch" });
   }
 }

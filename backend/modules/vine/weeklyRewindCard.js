@@ -173,7 +173,7 @@ export const renderRewindCardSvg = ({
         <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#001b13" flood-opacity="0.34"/>
       </filter>
       <style>
-        text { font-family: Inter, Arial, Helvetica, sans-serif; }
+        text { font-family: 'IBM Plex Sans', sans-serif; }
         .brand { fill: #ecfdf5; font-size: 35px; font-weight: 900; letter-spacing: -1px; }
         .eyebrow { fill: #bef264; font-size: 22px; font-weight: 900; letter-spacing: 5px; }
         .title { fill: #ffffff; font-size: 78px; font-weight: 950; letter-spacing: -3px; }

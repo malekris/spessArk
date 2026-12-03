@@ -43,6 +43,7 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
   const [historyError, setHistoryError] = useState("");
 
   const [rollbackForm, setRollbackForm] = useState({
+    classLevel: "S1",
     stream: "North",
     academicYear: defaultAcademicYear,
   });
@@ -50,6 +51,7 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
   const [rollbackLoading, setRollbackLoading] = useState(false);
   const [rollbackError, setRollbackError] = useState("");
   const [rollbackNotice, setRollbackNotice] = useState("");
+  const [pendingConfirmation, setPendingConfirmation] = useState(null);
 
   const [graduatedSearch, setGraduatedSearch] = useState("");
   const [graduatedYear, setGraduatedYear] = useState(defaultAcademicYear);
@@ -235,17 +237,18 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
     setRollbackNotice("");
     try {
       const params = new URLSearchParams({
+        classLevel: rollbackForm.classLevel,
         stream: rollbackForm.stream,
         academicYear: rollbackForm.academicYear.trim(),
       });
       const data = await adminFetch(
-        `/api/admin/promotions/rollback/s1/preview?${params.toString()}`
+        `/api/admin/promotions/rollback/preview?${params.toString()}`
       );
       setRollbackPreview(data);
     } catch (err) {
-      console.error("S1 promotion rollback preview error:", err);
+      console.error("Promotion rollback preview error:", err);
       setRollbackPreview(null);
-      setRollbackError(err.message || "Failed to preview the S1 promotion rollback.");
+      setRollbackError(err.message || "Failed to preview the promotion rollback.");
     } finally {
       setRollbackLoading(false);
     }
@@ -261,16 +264,17 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
     setRollbackError("");
     setRollbackNotice("");
     try {
-      const data = await adminFetch("/api/admin/promotions/rollback/s1/execute", {
+      const data = await adminFetch("/api/admin/promotions/rollback/execute", {
         method: "POST",
         body: {
+          classLevel: rollbackForm.classLevel,
           stream: rollbackForm.stream,
           academicYear: rollbackForm.academicYear.trim(),
           promotionIds,
         },
       });
       setRollbackPreview(null);
-      setRollbackNotice(data.message || "The S1 promotion batch was restored safely.");
+      setRollbackNotice(data.message || "The promotion batch was restored safely.");
       await fetchHistory();
       if (onPromotionComplete) {
         try {
@@ -280,8 +284,8 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
         }
       }
     } catch (err) {
-      console.error("S1 promotion rollback error:", err);
-      const message = err.message || "Failed to restore the S1 promotion batch.";
+      console.error("Promotion rollback error:", err);
+      const message = err.message || "Failed to restore the promotion batch.";
       await handleRollbackPreview();
       setRollbackError(message);
     } finally {
@@ -292,17 +296,46 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
   const handleRollbackRequest = () => {
     const eligibleCount = Number(rollbackPreview?.eligibleCount || 0);
     if (eligibleCount <= 0 || typeof requestAdminReauth !== "function") return;
-    const confirmed = window.confirm(
-      `Restore ${eligibleCount} learners from S2 back to S1 ${rollbackForm.stream}?\n\n` +
-      "Only the matching S1 to S2 promotion records will be reversed. Existing S2 learners and marks will remain untouched."
-    );
-    if (!confirmed) return;
-
-    requestAdminReauth({
-      title: "Confirm Promotion Rollback",
-      description: `Re-enter your admin password to restore ${eligibleCount} learners to S1 ${rollbackForm.stream}.`,
-      onApproved: executeRollback,
+    setPendingConfirmation({
+      type: "rollback",
+      title: "Restore this promotion batch?",
+      description: `${eligibleCount} learners will return to ${rollbackForm.classLevel} ${rollbackForm.stream}. Other classes and all marks remain untouched.`,
+      confirmLabel: `Restore ${eligibleCount} Learners`,
     });
+  };
+
+  const handlePromotionRequest = () => {
+    const transitionMessage = isS2Transition
+      ? `Promote ${promotionLearners.length} learners to S3 with their selected nine-subject profiles.`
+      : `Promote ${promotionLearners.length} learners from ${form.classLevel} ${form.stream}.`;
+    const archiveMessage = archiveReadiness?.complete
+      ? "Forever Library is complete for this stream."
+      : `Forever Library is incomplete. Missing: ${(archiveReadiness?.missingPeriods || [])
+          .map((period) => period === "END_OF_YEAR" ? "End of Year" : period.replace("_", " "))
+          .join(", ") || "archive status unavailable"}.`;
+    setPendingConfirmation({
+      type: "promotion",
+      title: "Execute this promotion?",
+      description: `${transitionMessage} ${archiveMessage}`,
+      confirmLabel: "Execute Promotion",
+    });
+  };
+
+  const confirmPendingAction = () => {
+    const action = pendingConfirmation?.type;
+    setPendingConfirmation(null);
+    if (action === "promotion") {
+      handleExecute();
+      return;
+    }
+    if (action === "rollback") {
+      const eligibleCount = Number(rollbackPreview?.eligibleCount || 0);
+      requestAdminReauth({
+        title: "Confirm Promotion Rollback",
+        description: `Re-enter your admin password to restore ${eligibleCount} learners to ${rollbackForm.classLevel} ${rollbackForm.stream}.`,
+        onApproved: executeRollback,
+      });
+    }
   };
 
   const fetchGraduated = async () => {
@@ -418,18 +451,7 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
             <button
               type="button"
               className="primary-btn promotion-execute-btn"
-              onClick={() => {
-                const transitionMessage = isS2Transition
-                  ? `Promote ${promotionLearners.length} learners to S3 with the selected nine-subject profiles?`
-                  : "Execute promotion for this class and stream?";
-                const archiveWarning = archiveReadiness?.complete
-                  ? ""
-                  : `\n\nForever Library is incomplete. Missing: ${(archiveReadiness?.missingPeriods || [])
-                      .map((period) => period === "END_OF_YEAR" ? "End of Year" : period.replace("_", " "))
-                      .join(", ") || "archive status unavailable"}. Continue only if this promotion cannot wait.`;
-                if (!window.confirm(`${transitionMessage}${archiveWarning}`)) return;
-                handleExecute();
-              }}
+              onClick={handlePromotionRequest}
               disabled={
                 executeLoading ||
                 previewLoading ||
@@ -578,15 +600,27 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
             <div className="promotion-rollback-header">
               <div>
                 <span className="promotion-transition-eyebrow">Recovery</span>
-                <h3 id="promotion-rollback-title">Undo an S1 to S2 promotion</h3>
-                <p>Preview first. The original S2 register and all learner marks stay untouched.</p>
+                <h3 id="promotion-rollback-title">Undo a class promotion</h3>
+                <p>Choose the original class and stream. Preview verifies every learner before restoration.</p>
               </div>
               <span className="promotion-rollback-lock">Admin confirmation required</span>
             </div>
 
             <div className="promotion-secondary-filters promotion-rollback-filters">
               <label className="promotion-field">
-                <span>Original S1 stream</span>
+                <span>Original class</span>
+                <select
+                  className="promotion-control promotion-select"
+                  value={rollbackForm.classLevel}
+                  onChange={(event) => updateRollbackForm("classLevel", event.target.value)}
+                >
+                  {CLASS_OPTIONS.map((classLevel) => (
+                    <option key={classLevel} value={classLevel}>{classLevel}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="promotion-field">
+                <span>Original stream</span>
                 <select
                   className="promotion-control promotion-select"
                   value={rollbackForm.stream}
@@ -656,7 +690,7 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
                     </table>
                   </div>
                 ) : (
-                  <p className="muted-text">No matching S1 to S2 promotion records were found.</p>
+                  <p className="muted-text">No matching promotion records were found.</p>
                 )}
 
                 {Number(rollbackPreview.eligibleCount || 0) > 0 && (
@@ -668,7 +702,7 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
                   >
                     {rollbackLoading
                       ? "Restoring…"
-                      : `Restore ${rollbackPreview.eligibleCount} Learners to S1`}
+                      : `Restore ${rollbackPreview.eligibleCount} Learners to ${rollbackForm.classLevel}`}
                   </button>
                 )}
               </div>
@@ -827,6 +861,45 @@ export default function PromotionPanel({ onPromotionComplete, requestAdminReauth
             </button>
           </div>
         </>
+      )}
+
+      {pendingConfirmation && (
+        <div
+          className="promotion-confirm-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPendingConfirmation(null);
+          }}
+        >
+          <div
+            className={`promotion-confirm-dialog ${pendingConfirmation.type === "rollback" ? "is-danger" : ""}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="promotion-confirm-title"
+          >
+            <span className="promotion-transition-eyebrow">
+              {pendingConfirmation.type === "rollback" ? "Recovery confirmation" : "Promotion confirmation"}
+            </span>
+            <h3 id="promotion-confirm-title">{pendingConfirmation.title}</h3>
+            <p>{pendingConfirmation.description}</p>
+            <div className="promotion-confirm-actions">
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => setPendingConfirmation(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={pendingConfirmation.type === "rollback" ? "promotion-confirm-danger" : "primary-btn"}
+                onClick={confirmPendingAction}
+              >
+                {pendingConfirmation.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

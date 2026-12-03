@@ -24,6 +24,41 @@ const toPositiveInt = (value, fallback) => {
 const normalizeClassLevel = (value) => String(value || "").trim().toUpperCase();
 const normalizeStream = (value) => String(value || "").trim();
 
+let promotionStateColumnReady = false;
+
+const ensurePromotionStateColumn = async (executor = pool) => {
+  if (promotionStateColumnReady) return;
+  const [rows] = await executor.query(
+    `SELECT 1
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'student_promotions'
+       AND COLUMN_NAME = 'previous_state_json'
+     LIMIT 1`
+  );
+  if (rows.length === 0) {
+    try {
+      await executor.query(
+        "ALTER TABLE student_promotions ADD COLUMN previous_state_json LONGTEXT NULL AFTER notes"
+      );
+    } catch (error) {
+      if (error?.code !== "ER_DUP_FIELDNAME") throw error;
+    }
+  }
+  promotionStateColumnReady = true;
+};
+
+const parsePromotionState = (value) => {
+  if (!value) return null;
+  if (typeof value === "object") return value;
+  try {
+    const parsed = JSON.parse(String(value));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
 const buildPromotionNotes = (notes, ipAddress) => {
   const cleanNotes = String(notes || "").trim();
   const cleanIp = String(ipAddress || "").trim();
@@ -215,6 +250,7 @@ export async function executePromotions({
 
   const conn = await pool.getConnection();
   try {
+    await ensurePromotionStateColumn(conn);
     await conn.beginTransaction();
 
     const rows = await fetchPromotionCandidates(conn, {
@@ -284,8 +320,8 @@ export async function executePromotions({
         const [insertResult] = await conn.query(
           `
           INSERT INTO student_promotions
-            (student_id, student_name, from_class_level, from_stream, to_class_level, to_stream, promotion_type, academic_year, promoted_by, notes)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (student_id, student_name, from_class_level, from_stream, to_class_level, to_stream, promotion_type, academic_year, promoted_by, notes, previous_state_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `,
           [
             learner.id,
@@ -298,6 +334,12 @@ export async function executePromotions({
             normalizedAcademicYear,
             normalizedAdminUserId,
             notesWithIp,
+            JSON.stringify({
+              classLevel: learner.fromClassLevel,
+              stream: learner.fromStream,
+              status: learner.status || STATUS_ACTIVE,
+              subjects: learner.currentSubjects,
+            }),
           ]
         );
 
@@ -390,17 +432,21 @@ export async function executePromotions({
   }
 }
 
-const fetchS1PromotionRollbackRows = async (
+const normalizePromotionIds = (promotionIds) => [...new Set(
+  (Array.isArray(promotionIds) ? promotionIds : [])
+    .map((value) => Number(value))
+    .filter((value) => Number.isInteger(value) && value > 0)
+)];
+
+const fetchPromotionRollbackRows = async (
   conn,
-  { stream, academicYear, promotionIds = [], lock = false }
+  { classLevel, stream, academicYear, promotionIds = [], lock = false }
 ) => {
-  const normalizedStream = normalizeStream(stream);
+  const target = getPromotionTarget(classLevel, stream);
+  if (!target) return [];
+
   const normalizedAcademicYear = String(academicYear || "").trim();
-  const safePromotionIds = [...new Set(
-    (Array.isArray(promotionIds) ? promotionIds : [])
-      .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value) && value > 0)
-  )];
+  const safePromotionIds = normalizePromotionIds(promotionIds);
   const idClause = safePromotionIds.length > 0
     ? ` AND sp.id IN (${safePromotionIds.map(() => "?").join(",")})`
     : "";
@@ -416,16 +462,18 @@ const fetchS1PromotionRollbackRows = async (
       sp.from_stream AS fromStream,
       sp.to_class_level AS toClassLevel,
       sp.to_stream AS toStream,
+      sp.promotion_type AS promotionType,
       sp.academic_year AS academicYear,
       sp.promoted_at AS promotedAt,
+      sp.previous_state_json AS previousStateJson,
       s.class_level AS currentClassLevel,
       s.stream AS currentStream,
       COALESCE(NULLIF(s.status, ''), 'active') AS currentStatus
     FROM student_promotions sp
     JOIN students s ON s.id = sp.student_id
-    WHERE sp.from_class_level = 'S1'
-      AND sp.to_class_level = 'S2'
-      AND sp.promotion_type = 'PROMOTED'
+    WHERE sp.from_class_level = ?
+      AND sp.to_class_level = ?
+      AND sp.promotion_type = ?
       AND sp.from_stream = ?
       AND sp.to_stream = ?
       AND sp.academic_year = ?
@@ -433,28 +481,48 @@ const fetchS1PromotionRollbackRows = async (
     ORDER BY sp.promoted_at DESC, sp.id DESC
     ${lockClause}
     `,
-    [normalizedStream, normalizedStream, normalizedAcademicYear, ...safePromotionIds]
+    [
+      target.fromClassLevel,
+      target.toClassLevel,
+      target.promotionType,
+      target.fromStream,
+      target.toStream,
+      normalizedAcademicYear,
+      ...safePromotionIds,
+    ]
   );
 
   return rows;
 };
 
-const buildS1RollbackPreview = (rows = []) => {
+const buildPromotionRollbackPreview = (rows = []) => {
   const learners = rows.map((row) => {
     const currentClassLevel = normalizeClassLevel(row.currentClassLevel);
     const currentStream = normalizeStream(row.currentStream);
     const currentStatus = String(row.currentStatus || STATUS_ACTIVE).trim().toLowerCase();
-    const eligible =
-      currentClassLevel === "S2" &&
+    const expectedStatus = row.promotionType === "GRADUATED" ? STATUS_GRADUATED : STATUS_ACTIVE;
+    const stateSnapshot = parsePromotionState(row.previousStateJson);
+    const subjectsWereRewritten = normalizeClassLevel(row.fromClassLevel) === "S2";
+    const stateMatches =
+      currentClassLevel === normalizeClassLevel(row.toClassLevel) &&
       currentStream === normalizeStream(row.toStream) &&
-      currentStatus === STATUS_ACTIVE;
+      currentStatus === expectedStatus;
+    const snapshotAvailable = !subjectsWereRewritten || Boolean(stateSnapshot);
+    const eligible = stateMatches && snapshotAvailable;
+
+    let blockedReason = "";
+    if (!stateMatches) {
+      blockedReason = `Current record is ${currentClassLevel || "unknown class"} ${currentStream || "unknown stream"} (${currentStatus || "unknown status"}).`;
+    } else if (!snapshotAvailable) {
+      blockedReason = "The original S2 subject profile was not recorded for this older promotion.";
+    }
 
     return {
       ...row,
+      previousState: stateSnapshot,
+      previousStateJson: undefined,
       eligible,
-      blockedReason: eligible
-        ? ""
-        : `Current record is ${currentClassLevel || "unknown class"} ${currentStream || "unknown stream"} (${currentStatus || "unknown status"}).`,
+      blockedReason,
     };
   });
 
@@ -465,27 +533,39 @@ const buildS1RollbackPreview = (rows = []) => {
   };
 };
 
-export async function previewS1PromotionRollback({ stream, academicYear }) {
+export async function previewPromotionRollback({ classLevel, stream, academicYear }) {
+  const normalizedClassLevel = normalizeClassLevel(classLevel);
   const normalizedStream = normalizeStream(stream);
   const normalizedAcademicYear = String(academicYear || "").trim();
+  if (!getPromotionTarget(normalizedClassLevel, normalizedStream)) {
+    return {
+      ok: false,
+      error: "INVALID_CLASS_LEVEL",
+      message: `Choose one of: ${VALID_CLASSES.join(", ")}.`,
+    };
+  }
   if (!normalizedStream || !normalizedAcademicYear) {
     return {
       ok: false,
       error: "ROLLBACK_FILTERS_REQUIRED",
-      message: "Stream and academic year are required.",
+      message: "Class, stream and academic year are required.",
     };
   }
 
-  const rows = await fetchS1PromotionRollbackRows(pool, {
+  await ensurePromotionStateColumn(pool);
+  const rows = await fetchPromotionRollbackRows(pool, {
+    classLevel: normalizedClassLevel,
     stream: normalizedStream,
     academicYear: normalizedAcademicYear,
   });
-  const preview = buildS1RollbackPreview(rows);
+  const preview = buildPromotionRollbackPreview(rows);
 
   return {
     ok: true,
+    classLevel: normalizedClassLevel,
     stream: normalizedStream,
     academicYear: normalizedAcademicYear,
+    target: getPromotionTarget(normalizedClassLevel, normalizedStream),
     total: preview.learners.length,
     eligibleCount: preview.eligibleLearners.length,
     blockedCount: preview.blockedLearners.length,
@@ -494,31 +574,35 @@ export async function previewS1PromotionRollback({ stream, academicYear }) {
   };
 }
 
-export async function rollbackS1Promotions({
+export async function rollbackPromotions({
+  classLevel,
   stream,
   academicYear,
   promotionIds,
 }) {
+  const normalizedClassLevel = normalizeClassLevel(classLevel);
   const normalizedStream = normalizeStream(stream);
   const normalizedAcademicYear = String(academicYear || "").trim();
-  const safePromotionIds = [...new Set(
-    (Array.isArray(promotionIds) ? promotionIds : [])
-      .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value) && value > 0)
-  )];
+  const safePromotionIds = normalizePromotionIds(promotionIds);
 
-  if (!normalizedStream || !normalizedAcademicYear || safePromotionIds.length === 0) {
+  if (
+    !getPromotionTarget(normalizedClassLevel, normalizedStream) ||
+    !normalizedAcademicYear ||
+    safePromotionIds.length === 0
+  ) {
     return {
       ok: false,
       error: "ROLLBACK_SELECTION_REQUIRED",
-      message: "Preview and select the S1 promotion records before restoring them.",
+      message: "Preview and select the promotion records before restoring them.",
     };
   }
 
   const conn = await pool.getConnection();
   try {
+    await ensurePromotionStateColumn(conn);
     await conn.beginTransaction();
-    const rows = await fetchS1PromotionRollbackRows(conn, {
+    const rows = await fetchPromotionRollbackRows(conn, {
+      classLevel: normalizedClassLevel,
       stream: normalizedStream,
       academicYear: normalizedAcademicYear,
       promotionIds: safePromotionIds,
@@ -534,33 +618,51 @@ export async function rollbackS1Promotions({
       };
     }
 
-    const preview = buildS1RollbackPreview(rows);
+    const preview = buildPromotionRollbackPreview(rows);
     if (preview.blockedLearners.length > 0) {
       await conn.rollback();
       return {
         ok: false,
         error: "ROLLBACK_STATE_CHANGED",
-        message: "One or more learner records changed after preview. Nothing was restored.",
+        message: "One or more learner records cannot be restored safely. Nothing was changed.",
         blockedLearners: preview.blockedLearners,
       };
     }
 
     for (const learner of preview.eligibleLearners) {
-      const [updateResult] = await conn.query(
-        `UPDATE students
-         SET class_level = ?, stream = ?, status = 'active', updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?
-           AND class_level = ?
-           AND stream = ?
-           AND COALESCE(NULLIF(status, ''), 'active') = 'active'`,
-        [
-          learner.fromClassLevel,
-          learner.fromStream,
-          learner.studentId,
-          learner.toClassLevel,
-          learner.toStream,
-        ]
-      );
+      const priorState = learner.previousState || {};
+      const restoredClassLevel = normalizeClassLevel(priorState.classLevel) || learner.fromClassLevel;
+      const restoredStream = normalizeStream(priorState.stream) || learner.fromStream;
+      const restoredStatus = String(priorState.status || STATUS_ACTIVE).trim().toLowerCase();
+      const restoreSubjects = Array.isArray(priorState.subjects);
+      const sql = restoreSubjects
+        ? `UPDATE students
+           SET class_level = ?, stream = ?, status = ?, subjects = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ? AND class_level = ? AND stream = ? AND COALESCE(NULLIF(status, ''), 'active') = ?`
+        : `UPDATE students
+           SET class_level = ?, stream = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ? AND class_level = ? AND stream = ? AND COALESCE(NULLIF(status, ''), 'active') = ?`;
+      const params = restoreSubjects
+        ? [
+            restoredClassLevel,
+            restoredStream,
+            restoredStatus,
+            JSON.stringify(priorState.subjects),
+            learner.studentId,
+            learner.toClassLevel,
+            learner.toStream,
+            learner.currentStatus,
+          ]
+        : [
+            restoredClassLevel,
+            restoredStream,
+            restoredStatus,
+            learner.studentId,
+            learner.toClassLevel,
+            learner.toStream,
+            learner.currentStatus,
+          ];
+      const [updateResult] = await conn.query(sql, params);
       if (updateResult.affectedRows !== 1) {
         throw new Error(`Learner ${learner.studentId} changed during rollback.`);
       }
@@ -585,6 +687,7 @@ export async function rollbackS1Promotions({
     await conn.commit();
     return {
       ok: true,
+      classLevel: normalizedClassLevel,
       stream: normalizedStream,
       academicYear: normalizedAcademicYear,
       restoredCount: preview.eligibleLearners.length,

@@ -2,9 +2,9 @@ import {
   executePromotions,
   getGraduatedStudents,
   getPromotionHistory,
+  previewPromotionRollback,
   previewPromotions,
-  previewS1PromotionRollback,
-  rollbackS1Promotions,
+  rollbackPromotions,
 } from "../services/promotionService.js";
 import { pool } from "../server.js";
 import { queueAdminYearSnapshotRefresh } from "../services/adminYearSnapshotService.js";
@@ -150,29 +150,32 @@ export async function getPromotionHistoryController(req, res) {
   }
 }
 
-export async function previewS1PromotionRollbackController(req, res) {
+export async function previewPromotionRollbackController(req, res) {
   try {
+    const classLevel = resolveClassLevel(req.query);
     const stream = resolveStream(req.query);
     const academicYear = resolveAcademicYear(req.query);
-    const result = await previewS1PromotionRollback({ stream, academicYear });
+    const result = await previewPromotionRollback({ classLevel, stream, academicYear });
 
     if (!result.ok) return res.status(400).json(result);
     return res.json(result);
   } catch (err) {
-    console.error("S1 promotion rollback preview error:", err);
-    return res.status(500).json({ message: "Failed to preview the S1 promotion rollback" });
+    console.error("Promotion rollback preview error:", err);
+    return res.status(500).json({ message: "Failed to preview the promotion rollback" });
   }
 }
 
-export async function rollbackS1PromotionsController(req, res) {
+export async function rollbackPromotionsController(req, res) {
   try {
+    const classLevel = resolveClassLevel(req.body);
     const stream = resolveStream(req.body);
     const academicYear = resolveAcademicYear(req.body);
     const promotionIds = req.body?.promotionIds;
     const adminUserId = Number(req.admin?.id || 1);
     const ipAddress = extractClientIp(req);
 
-    const result = await rollbackS1Promotions({
+    const result = await rollbackPromotions({
+      classLevel,
       stream,
       academicYear,
       promotionIds,
@@ -189,24 +192,24 @@ export async function rollbackS1PromotionsController(req, res) {
       await logAuditEvent({
         userId: adminUserId,
         userRole: "admin",
-        action: "ROLLBACK_S1_PROMOTION",
+        action: "ROLLBACK_PROMOTION",
         entityType: "stream",
         entityId: null,
         description:
-          `Reversed S1 to S2 promotion for ${stream}, ${academicYear}: restored=${result.restoredCount}, marks_preserved=${result.preservedMarksCount}`,
+          `Reversed ${classLevel} promotion for ${stream}, ${academicYear}: restored=${result.restoredCount}, marks_preserved=${result.preservedMarksCount}`,
         ipAddress,
       });
     } catch (auditError) {
-      console.warn("S1 promotion rollback audit failed:", auditError.message);
+      console.warn("Promotion rollback audit failed:", auditError.message);
     }
 
     queueAdminYearSnapshotRefresh(pool, "olevel-promotion-rollback");
     return res.json({
       ...result,
-      message: `${result.restoredCount} learners were safely restored to S1. Existing S2 learners and marks were not changed.`,
+      message: `${result.restoredCount} learners were safely restored to ${classLevel}. Other classes and marks were not changed.`,
     });
   } catch (err) {
-    console.error("S1 promotion rollback error:", err);
-    return res.status(500).json({ message: "Failed to restore the S1 promotion batch" });
+    console.error("Promotion rollback error:", err);
+    return res.status(500).json({ message: "Failed to restore the promotion batch" });
   }
 }

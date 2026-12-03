@@ -4,9 +4,9 @@ import {
   executePromotionsController,
   getGraduatedStudentsController,
   getPromotionHistoryController,
+  previewPromotionRollbackController,
   previewPromotionsController,
-  previewS1PromotionRollbackController,
-  rollbackS1PromotionsController,
+  rollbackPromotionsController,
 } from "../controllers/adminPromotionController.js";
 
 const router = express.Router();
@@ -17,14 +17,14 @@ router.get("/promotions/preview", authAdmin, previewPromotionsController);
 // Execute promotions in a single transaction.
 router.post("/promotions/execute", authAdmin, executePromotionsController);
 
-// Emergency-safe reversal for an S1 -> S2 batch. Preview is mandatory in the UI;
-// execution additionally requires recent admin password confirmation.
-router.get("/promotions/rollback/s1/preview", authAdmin, previewS1PromotionRollbackController);
+// Safe class/stream reversal. Preview is mandatory in the UI; execution
+// additionally requires recent admin password confirmation.
+router.get("/promotions/rollback/preview", authAdmin, previewPromotionRollbackController);
 router.post(
-  "/promotions/rollback/s1/execute",
+  "/promotions/rollback/execute",
   authAdmin,
   requireAdminReauth,
-  rollbackS1PromotionsController
+  rollbackPromotionsController
 );
 
 // Search and paginate graduated learners.

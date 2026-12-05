@@ -21,6 +21,23 @@ import LatestMarksActivityCard from "../components/admin-dashboard/LatestMarksAc
 import SystemReadinessCard from "../components/admin-dashboard/SystemReadinessCard";
 import LearnerMovementCard from "../components/admin-dashboard/LearnerMovementCard";
 import AdminPopulationSummary from "../components/admin-dashboard/AdminPopulationSummary";
+import AdminActionCenter from "../components/admin-dashboard/AdminActionCenter";
+import TermClosingControlRoom from "../components/admin-dashboard/TermClosingControlRoom";
+import AdminCommandSearch from "../components/admin-dashboard/AdminCommandSearch";
+import DataQualityScanner from "../components/admin-dashboard/DataQualityScanner";
+import PinnedRecentTools from "../components/admin-dashboard/PinnedRecentTools";
+import RecoveryCenter from "../components/admin-dashboard/RecoveryCenter";
+import { scanAdminDataQuality } from "../components/admin-dashboard/dataQualityScanUtils";
+import { countRequiredArchiveGaps } from "../components/admin-dashboard/adminOperationsUtils";
+import {
+  PINNED_ADMIN_TOOLS_KEY,
+  RECENT_ADMIN_TOOLS_KEY,
+  addRecentToolId,
+  readStoredToolIds,
+  togglePinnedToolId,
+} from "../components/admin-dashboard/adminToolHistory";
+import InAppConfirmationDialog from "../components/InAppConfirmationDialog";
+import useInAppConfirmation from "../hooks/useInAppConfirmation";
 import OLevelReportReadinessCard from "../components/admin-dashboard/OLevelReportReadinessCard";
 import TeacherLoginNoticeSettings from "../components/admin-dashboard/TeacherLoginNoticeSettings";
 import TeacherAccountProvisionForm from "../components/admin-dashboard/TeacherAccountProvisionForm";
@@ -28,6 +45,8 @@ import NoticeboardScoreSheetCard from "../components/admin-dashboard/Noticeboard
 import SpessParentsPanel from "../components/SpessParentsPanel";
 import ForeverLibraryPanel from "../components/admin-dashboard/ForeverLibraryPanel";
 import "../components/admin-dashboard/AdminDashboardPulseCards.css";
+import "../components/admin-dashboard/AdminProductivityTools.css";
+import "../components/admin-dashboard/AdminWorkspaceTools.css";
 import { loadPdfTools } from "../utils/loadPdfTools";
 import {
   DEFAULT_SCHOOL_CALENDAR,
@@ -611,10 +630,36 @@ export default function AdminDashboard() {
   const [reportReadinessError, setReportReadinessError] = useState("");
   const [readinessPdfLoadingLevel, setReadinessPdfLoadingLevel] = useState("");
   const [assessmentComplianceAoi, setAssessmentComplianceAoi] = useState("AOI1");
+  const [adminOperations, setAdminOperations] = useState({
+    accounts: null,
+    parents: null,
+    archives: [],
+  });
+  const [adminOperationsLoading, setAdminOperationsLoading] = useState(true);
+  const [adminOperationsError, setAdminOperationsError] = useState("");
+  const [commandSearchOpen, setCommandSearchOpen] = useState(false);
+  const [pinnedToolIds, setPinnedToolIds] = useState(() =>
+    readStoredToolIds(typeof window !== "undefined" ? window.localStorage : null, PINNED_ADMIN_TOOLS_KEY)
+  );
+  const [recentToolIds, setRecentToolIds] = useState(() =>
+    readStoredToolIds(typeof window !== "undefined" ? window.localStorage : null, RECENT_ADMIN_TOOLS_KEY)
+  );
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
 
   useEffect(() => {
     document.title = activeSection ? `${activeSection} | SPESS ARK` : "Admin Dashboard | SPESS ARK";
   }, [activeSection]);
+
+  useEffect(() => {
+    const handleCommandShortcut = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandSearchOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", handleCommandShortcut);
+    return () => window.removeEventListener("keydown", handleCommandShortcut);
+  }, []);
   useEffect(() => {
     if (activeSection !== "School Calendar") return undefined;
 
@@ -809,8 +854,43 @@ export default function AdminDashboard() {
       icon: "PR",
       cardClassName: "admin-card-spess-parents",
     },
+    {
+      title: "Data Quality Scanner",
+      subtitle: "Find incomplete and duplicate records",
+      icon: "DQ",
+      cardClassName: "admin-card-data-quality",
+    },
+    {
+      title: "Recovery Center",
+      subtitle: "Restore marks and review rollback paths",
+      icon: "RC",
+      cardClassName: "admin-card-recovery-center",
+    },
     
   ];
+
+  const pinnedTools = pinnedToolIds
+    .map((toolId) => cards.find((card) => card.title === toolId))
+    .filter(Boolean);
+  const recentTools = recentToolIds
+    .map((toolId) => cards.find((card) => card.title === toolId))
+    .filter(Boolean);
+
+  const recordToolUse = (toolId) => {
+    setRecentToolIds((current) => {
+      const next = addRecentToolId(current, toolId);
+      window.localStorage.setItem(RECENT_ADMIN_TOOLS_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const togglePinnedTool = (toolId) => {
+    setPinnedToolIds((current) => {
+      const next = togglePinnedToolId(current, toolId);
+      window.localStorage.setItem(PINNED_ADMIN_TOOLS_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
 
   /* ------------------ API / fetch functions ------------------ */
   const fetchSchoolCalendar = async () => {
@@ -892,6 +972,73 @@ export default function AdminDashboard() {
       setDashboardSnapshotError(err.message || "Could not load the selected admin year snapshot.");
     } finally {
       setDashboardSnapshotLoading(false);
+    }
+  };
+
+  const fetchAdminOperations = async () => {
+    setAdminOperationsLoading(true);
+    setAdminOperationsError("");
+
+    const archiveScopes = CLASS_SORT_ORDER.flatMap((classLevel) =>
+      STREAM_SORT_ORDER.map((stream) => ({ classLevel, stream }))
+    );
+
+    try {
+      const results = await Promise.allSettled([
+        adminFetch("/api/admin/operations/accounts-closing"),
+        adminFetch("/api/admin/parents/overview"),
+        ...archiveScopes.map(({ classLevel, stream }) => {
+          const params = new URLSearchParams({
+            year: String(dashboardOperationalYear),
+            classLevel,
+            stream,
+          });
+          return adminFetch(`/api/admin/report-archives/readiness?${params.toString()}`);
+        }),
+      ]);
+
+      const [accountsResult, parentsResult, ...archiveResults] = results;
+      const failedModules = [];
+      if (accountsResult.status === "rejected") failedModules.push("Accounts");
+      if (parentsResult.status === "rejected") failedModules.push("parent approvals");
+
+      const archives = archiveScopes.map((scope, index) => {
+        const result = archiveResults[index];
+        if (result?.status === "fulfilled") return { ...scope, ...result.value };
+        failedModules.push(`${scope.classLevel} ${scope.stream} archive`);
+        return {
+          ...scope,
+          complete: false,
+          missingPeriods: ["TERM_1", "TERM_2", "END_OF_YEAR"],
+          loadError: true,
+        };
+      });
+
+      setAdminOperations({
+        accounts: accountsResult.status === "fulfilled"
+          ? accountsResult.value
+          : {
+              configured: false,
+              current_period: null,
+              summary: null,
+              message: "Accounts closing information is temporarily unavailable.",
+            },
+        parents: parentsResult.status === "fulfilled"
+          ? parentsResult.value
+          : { unavailable: true, counts: { pending: 0, active: 0 } },
+        archives,
+      });
+
+      if (failedModules.length) {
+        setAdminOperationsError(
+          `${failedModules.length} operational check${failedModules.length === 1 ? "" : "s"} could not be refreshed. Available results are still shown.`
+        );
+      }
+    } catch (err) {
+      console.error("Error loading admin operations:", err);
+      setAdminOperationsError(err.message || "The operational checks could not be loaded.");
+    } finally {
+      setAdminOperationsLoading(false);
     }
   };
 
@@ -1112,13 +1259,16 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteGroup = async (group) => {
-    const ok = window.confirm(
-      `Delete ALL marks for:\n\n` +
-      `${group.class_level} ${group.stream}\n` +
-      `${group.subject}\n` +
-      `Term ${group.term}, ${group.year}\n\n` +
-      `This will delete all AOIs under this subject.`
-    );
+    const ok = await requestConfirmation({
+      title: "Delete all marks in this subject?",
+      message: "Every AOI under this subject group will be moved through the existing marks deletion workflow.",
+      confirmLabel: "Delete marks",
+      details: [
+        { label: "Class", value: `${group.class_level} ${group.stream}` },
+        { label: "Subject", value: group.subject },
+        { label: "Period", value: `${group.term} ${group.year}` },
+      ],
+    });
   
     if (!ok) return;
   
@@ -1143,7 +1293,7 @@ export default function AdminDashboard() {
       setMarksDetail([]);
   
     } catch (err) {
-      alert(err.message || "Failed to delete marks");
+      setMarksError(err.message || "Failed to delete marks");
     }
   };
   
@@ -2046,9 +2196,19 @@ export default function AdminDashboard() {
         ? `${row.subject || "Subject"} • ${row.stream || "Stream"}`
         : `${row.subject || "Subject"} • ${row.class_level || "Class"} ${row.stream || "Stream"}`;
 
-    const confirmed = window.confirm(
-      `Restore deleted marks?\n\n${row.level_name}\n${contextLabel}\n${row.component_label}\n${row.term}${row.year ? ` ${row.year}` : ""}\nArchived rows: ${row.archived_rows}`
-    );
+    const confirmed = await requestConfirmation({
+      title: "Restore deleted marks?",
+      message: "The archived rows will be restored to their original assessment set.",
+      confirmLabel: "Restore marks",
+      tone: "protected",
+      details: [
+        { label: "Level", value: row.level_name },
+        { label: "Assessment", value: contextLabel },
+        { label: "Component", value: row.component_label },
+        { label: "Period", value: `${row.term}${row.year ? ` ${row.year}` : ""}` },
+        { label: "Archived rows", value: String(row.archived_rows) },
+      ],
+    });
 
     if (!confirmed) return;
 
@@ -2138,11 +2298,17 @@ export default function AdminDashboard() {
     // prefetch marks summary so tracker / download panels are snappy
     fetchMarksSets();
     fetchALevelMarksSets();
+    fetchMarksArchiveSets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     fetchReportReadinessSummary(dashboardOperationalTerm, dashboardOperationalYear);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dashboardOperationalTerm, dashboardOperationalYear]);
+
+  useEffect(() => {
+    fetchAdminOperations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dashboardOperationalTerm, dashboardOperationalYear]);
   
@@ -2162,6 +2328,9 @@ export default function AdminDashboard() {
       fetchSchoolCalendar();
     } else if (activeSection === "Stream Readiness") {
       fetchStreamReadiness();
+    } else if (activeSection === "Recovery Center") {
+      fetchMarksArchiveSets();
+      fetchTeachers();
     } else if (activeSection === "Assign Subjects") {
       console.log("[AdminDashboard] opening Assign Subjects panel");
     }
@@ -2443,7 +2612,16 @@ export default function AdminDashboard() {
   
 
   const handleDeleteMarkSet = async (set) => {
-    const ok = window.confirm(`Delete this mark set?\n\n${set.class_level} ${set.stream}\n${set.subject} — ${set.aoi_label}\nTerm ${set.term} ${set.year}\n\nThis cannot be undone.`);
+    const ok = await requestConfirmation({
+      title: "Delete this mark set?",
+      message: "Review the assessment details before deleting this mark set.",
+      confirmLabel: "Delete mark set",
+      details: [
+        { label: "Class", value: `${set.class_level} ${set.stream}` },
+        { label: "Assessment", value: `${set.subject} — ${set.aoi_label}` },
+        { label: "Period", value: `${set.term} ${set.year}` },
+      ],
+    });
     if (!ok) return;
     try {
       const res = await fetch(`${API_BASE}/api/admin/marks-set`, { method: "DELETE", headers: { "Content-Type": "application/json", "x-admin-key": localStorage.getItem("SPESS_ADMIN_KEY") }, body: JSON.stringify({ assignmentId: set.assignment_id, term: set.term, year: set.year, aoi: set.aoi_label }) });
@@ -2457,7 +2635,7 @@ export default function AdminDashboard() {
         setMarksDetail([]);
       }
     } catch (err) {
-      alert(err.message);
+      setMarksError(err.message || "Failed to delete mark set.");
     }
   };
 
@@ -2969,9 +3147,10 @@ export default function AdminDashboard() {
   
 
   /* ------------------ Card click handler ------------------ */
-  const handleCardClick = (card) => {
+  const handleCardClick = (card, { toggle = true } = {}) => {
     if (card?.status === "archived") return;
     console.log("[AdminDashboard] card clicked:", card?.title);
+    recordToolUse(card.title);
     if (card?.moduleRoute && card?.openInNewWindow) {
       const predictorWindow = window.open(
         card.moduleRoute,
@@ -2985,7 +3164,7 @@ export default function AdminDashboard() {
       navigate(card.moduleRoute);
       return;
     }
-    setActiveSection((prev) => (prev === card?.title ? "" : card?.title));
+    setActiveSection((prev) => (toggle && prev === card?.title ? "" : card?.title));
   };
 
   useEffect(() => {
@@ -2999,6 +3178,14 @@ export default function AdminDashboard() {
   const allSubjectsForFilter = [...COMPULSORY_SUBJECTS, ...OPTIONAL_SUBJECTS];
   const activeStudents = useMemo(() => students.filter(isActiveStudent), [students]);
   const pausedStudents = useMemo(() => students.filter((student) => !isActiveStudent(student)), [students]);
+  const dataQualityScan = useMemo(
+    () => scanAdminDataQuality({
+      oLevelLearners: activeStudents,
+      aLevelLearners,
+      teachers: activeTeachers,
+    }),
+    [aLevelLearners, activeStudents, activeTeachers]
+  );
   const filteredMarksheetStudents = useMemo(() => {
     return activeStudents
       .filter((s) => {
@@ -3599,6 +3786,139 @@ export default function AdminDashboard() {
     reportReadinessSummary,
   ]);
 
+  const pendingWorkByCard = useMemo(() => {
+    const assessmentPending = Number(assessmentCompliance.oLevelPending || 0) +
+      Number(assessmentCompliance.aLevelPending || 0);
+    const readinessLoadedForCurrentPeriod = reportReadinessSummary &&
+      normalizeOperationalTerm(reportReadinessSummary.term) === dashboardOperationalTerm &&
+      Number(reportReadinessSummary.year) === Number(dashboardOperationalYear);
+    const reportGaps = readinessLoadedForCurrentPeriod
+      ? Number(reportReadinessCard.combined?.incompleteLearners || 0)
+      : 0;
+    const archiveRows = Array.isArray(adminOperations.archives) ? adminOperations.archives : [];
+    const archiveGaps = adminOperationsLoading
+      ? 0
+      : countRequiredArchiveGaps(archiveRows, dashboardOperationalTerm) + Math.max(0, 8 - archiveRows.length);
+    const accountsUntouched = Number(adminOperations.accounts?.summary?.untouched_learners || 0);
+    const parentApprovals = Number(adminOperations.parents?.counts?.pending || 0);
+    const calendarWarnings = adminOperations.accounts?.current_period?.readiness?.warnings?.length || 0;
+    const recoveryPending = marksArchiveSets.filter((row) =>
+      row.assignment_exists && !row.restored_at && row.record_source !== "retained_live"
+    ).length + retiredTeachers.length;
+    const promotionBlockers = dashboardOperationalTerm === "Term 3"
+      ? [assessmentPending, reportGaps, archiveGaps, accountsUntouched, calendarWarnings]
+        .filter((count) => Number(count) > 0).length
+      : 0;
+
+    return {
+      "Data Quality Scanner": dataQualityScan.totalAffected
+        ? { count: dataQualityScan.totalAffected, label: dataQualityScan.totalAffected === 1 ? "record" : "records", tone: "warning" }
+        : null,
+      "Manage Teachers": dataQualityScan.affectedTeachers
+        ? { count: dataQualityScan.affectedTeachers, label: "review", tone: "warning" }
+        : null,
+      "Download Marks": reportGaps
+        ? { count: reportGaps, label: reportGaps === 1 ? "learner" : "learners", tone: "danger" }
+        : null,
+      "Forever Library": archiveGaps
+        ? { count: archiveGaps, label: archiveGaps === 1 ? "stream" : "streams", tone: "warning" }
+        : null,
+      "Learner Promotion": promotionBlockers
+        ? { count: promotionBlockers, label: "blockers", tone: "danger" }
+        : null,
+      "School Calendar": calendarWarnings
+        ? { count: calendarWarnings, label: "warning", tone: "warning" }
+        : null,
+      "Assessment Submission Tracker": assessmentPending
+        ? { count: assessmentPending, label: "pending", tone: "danger" }
+        : null,
+      "SPESS Parents": parentApprovals
+        ? { count: parentApprovals, label: parentApprovals === 1 ? "approval" : "approvals", tone: "warning" }
+        : null,
+      "Recovery Center": recoveryPending
+        ? {
+            count: recoveryPending,
+            label: recoveryPending === 1 ? "item" : "items",
+            tone: "warning",
+          }
+        : null,
+    };
+  }, [
+    adminOperations,
+    adminOperationsLoading,
+    assessmentCompliance,
+    dashboardOperationalTerm,
+    dashboardOperationalYear,
+    dataQualityScan,
+    marksArchiveSets,
+    reportReadinessCard,
+    reportReadinessSummary,
+    retiredTeachers.length,
+  ]);
+
+  const adminCommands = [
+    ...cards.map((card) => ({
+      id: `card-${card.title}`,
+      label: card.title,
+      description: card.subtitle,
+      group: "Dashboard",
+      keywords: ["card", "admin", card.title],
+      badge: pendingWorkByCard[card.title]?.count || null,
+      onRun: () => {
+        handleCardClick(card, { toggle: false });
+      },
+    })),
+    {
+      id: "accounts",
+      label: "SPESS Accounts",
+      description: "Open the finance office workspace.",
+      group: "Portal",
+      keywords: ["fees", "bursar", "payments", "finance"],
+      badge: adminOperations.accounts?.summary?.untouched_learners || null,
+      onRun: () => navigate("/ark/accounts"),
+    },
+    {
+      id: "alevel-learners",
+      label: "A-Level Learners",
+      description: "Open the A-Level learner register.",
+      group: "A-Level",
+      keywords: ["s5", "s6", "students", "register"],
+      onRun: () => navigate("/ark/admin/alevel/learners"),
+    },
+    {
+      id: "alevel-dashboard",
+      label: "A-Level Dashboard",
+      description: "Open A-Level administration.",
+      group: "A-Level",
+      keywords: ["advanced level", "s5", "s6"],
+      onRun: () => navigate("/ark/admin/alevel"),
+    },
+    {
+      id: "timetable",
+      label: "Timetable",
+      description: "Open timetable administration.",
+      group: "Portal",
+      keywords: ["lessons", "schedule", "teacher availability"],
+      onRun: () => navigate("/ark/admin/timetable"),
+    },
+    {
+      id: "settings",
+      label: "Admin Settings",
+      description: "Open password, security, and system settings.",
+      group: "System",
+      keywords: ["password", "security", "maintenance"],
+      onRun: () => openAdminSettings("password"),
+    },
+    {
+      id: "refresh-operations",
+      label: "Refresh Operational Checks",
+      description: "Refresh Action Centre and term closing data.",
+      group: "Command",
+      keywords: ["reload", "action centre", "closing control room"],
+      onRun: fetchAdminOperations,
+    },
+  ];
+
   const s1Students = activeStudents.filter((s) => s.class_level === "S1").length;
   const s2Students = activeStudents.filter((s) => s.class_level === "S2").length;
   const s3Students = activeStudents.filter((s) => s.class_level === "S3").length;
@@ -3606,6 +3926,61 @@ export default function AdminDashboard() {
 
   /* ------------------ renderSectionContent ------------------ */
   const renderSectionContent = () => {
+    if (activeSection === "Recovery Center") {
+      const restorableMarks = marksArchiveSets.filter((row) =>
+        row.assignment_exists && !row.restored_at && row.record_source !== "retained_live"
+      ).length;
+      const archiveRows = Array.isArray(adminOperations.archives) ? adminOperations.archives : [];
+      const archiveGaps = adminOperationsLoading
+        ? 0
+        : countRequiredArchiveGaps(archiveRows, dashboardOperationalTerm) + Math.max(0, 8 - archiveRows.length);
+
+      return (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Recovery Center</h2>
+              <p>One protected route into marks restoration, account cleanup, rollback, and report preservation.</p>
+            </div>
+            <button className="panel-close" type="button" onClick={() => setActiveSection("")}>✕ Close</button>
+          </div>
+          <RecoveryCenter
+            restorableMarks={restorableMarks}
+            retiredTeachers={retiredTeachers.length}
+            archiveGaps={archiveGaps}
+            backupStatus={databaseBackupStatus}
+            onOpenMarks={() => setActiveSection("Download Marks")}
+            onOpenTeachers={() => {
+              setTeacherRosterView("retired");
+              setActiveSection("Manage Teachers");
+            }}
+            onOpenPromotions={() => setActiveSection("Learner Promotion")}
+            onOpenLibrary={() => setActiveSection("Forever Library")}
+          />
+        </section>
+      );
+    }
+    if (activeSection === "Data Quality Scanner") {
+      return (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Data Quality Scanner</h2>
+              <p>Read-only checks across the live learner and teacher registers.</p>
+            </div>
+            <button className="panel-close" type="button" onClick={() => setActiveSection("")}>✕ Close</button>
+          </div>
+          <DataQualityScanner
+            scan={dataQualityScan}
+            onReviewTarget={(target) => {
+              if (target === "aLevel") navigate("/ark/admin/alevel/learners");
+              else if (target === "teachers") setActiveSection("Manage Teachers");
+              else setActiveSection("Add Students");
+            }}
+          />
+        </section>
+      );
+    }
     if (activeSection === "Manage Teachers") {
       return (
         <section className="panel">
@@ -4801,7 +5176,7 @@ export default function AdminDashboard() {
     
                           setMarksDetail(combined);
                         } catch {
-                          alert("Failed to load combined AOIs");
+                          setMarksError("Failed to load combined AOIs.");
                         } finally {
                           setLoadingMarksDetail(false);
                         }
@@ -5499,6 +5874,16 @@ export default function AdminDashboard() {
         </div>
 
         <div className="admin-nav-actions">
+          <button
+            type="button"
+            className="admin-command-trigger"
+            onClick={() => setCommandSearchOpen(true)}
+            aria-label="Open global command search"
+          >
+            <span>Search</span>
+            <kbd>{typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd K" : "Ctrl K"}</kbd>
+          </button>
+
           <label className="admin-year-select-shell" htmlFor="admin-dashboard-year">
             <span className="admin-year-select-label">Portal Year</span>
             <select
@@ -5614,6 +5999,33 @@ export default function AdminDashboard() {
     <span className="school-stats-pdf-mark" aria-hidden="true">PDF</span>
     <span>School Statistics PDF</span>
   </button>
+
+  {dashboardViewMode === "live" && (
+    <>
+      <AdminActionCenter
+        term={dashboardOperationalTerm}
+        year={dashboardOperationalYear}
+        assessmentCompliance={assessmentCompliance}
+        reportReadiness={reportReadinessCard}
+        operations={adminOperations}
+        loading={adminOperationsLoading}
+        error={adminOperationsError}
+        onRefresh={fetchAdminOperations}
+        onOpenSection={setActiveSection}
+        onOpenAccounts={() => navigate("/ark/accounts")}
+      />
+      <TermClosingControlRoom
+        term={dashboardOperationalTerm}
+        year={dashboardOperationalYear}
+        assessmentCompliance={assessmentCompliance}
+        reportReadiness={reportReadinessCard}
+        operations={adminOperations}
+        loading={adminOperationsLoading}
+        onOpenSection={setActiveSection}
+        onOpenAccounts={() => navigate("/ark/accounts")}
+      />
+    </>
+  )}
 
   <div className="admin-pulse-grid">
     <RegisterHealthCard
@@ -6228,6 +6640,13 @@ export default function AdminDashboard() {
   </div>
 </section>
 
+        <PinnedRecentTools
+          pinnedTools={pinnedTools}
+          recentTools={recentTools}
+          pinnedIds={pinnedToolIds}
+          onOpen={(card) => handleCardClick(card, { toggle: false })}
+          onTogglePin={togglePinnedTool}
+        />
 
         <section className="admin-grid">
           {cards.map((card) => (
@@ -6239,6 +6658,24 @@ export default function AdminDashboard() {
                 card.status === "archived" ? "admin-card-archived" : "",
               ].filter(Boolean).join(" ")}
             >
+              {pendingWorkByCard[card.title] && (
+                <span
+                  className={`admin-card-pending-badge ${pendingWorkByCard[card.title].tone === "warning" ? "is-warning" : ""}`}
+                >
+                  {pendingWorkByCard[card.title].count} {pendingWorkByCard[card.title].label}
+                </span>
+              )}
+              {card.status !== "archived" && (
+                <button
+                  type="button"
+                  className={`admin-card-pin-control ${pinnedToolIds.includes(card.title) ? "is-pinned" : ""}`}
+                  onClick={() => togglePinnedTool(card.title)}
+                  aria-label={`${pinnedToolIds.includes(card.title) ? "Unpin" : "Pin"} ${card.title}`}
+                  title={`${pinnedToolIds.includes(card.title) ? "Unpin" : "Pin"} ${card.title}`}
+                >
+                  {pinnedToolIds.includes(card.title) ? "Pinned" : "Pin"}
+                </button>
+              )}
               <div className={`card-icon ${card.iconClassName || ""}`.trim()}>{card.icon}</div>
               <div className="card-body">
                 <h2>{card.title}</h2>
@@ -6263,6 +6700,15 @@ export default function AdminDashboard() {
 
         <section ref={detailSectionRef} className="admin-section">{renderSectionContent()}</section>
       </main>
+
+      {commandSearchOpen && (
+        <AdminCommandSearch
+          commands={adminCommands}
+          onClose={() => setCommandSearchOpen(false)}
+        />
+      )}
+
+      <InAppConfirmationDialog {...confirmationProps} />
 
       {/* single modal instance */}
       {viewingStudent && (

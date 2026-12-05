@@ -20,6 +20,7 @@ import adminAuditLogsRoutes from "./routes/adminAuditLogs.js";
 import adminPromotionRoutes from "./routes/adminPromotionRoutes.js";
 import adminEmisRegistrationRoutes from "./routes/adminEmisRegistrationRoutes.js";
 import adminOptionalSubjectPredictorRoutes from "./routes/adminOptionalSubjectPredictorRoutes.js";
+import adminOperationsRoutes from "./routes/adminOperationsRoutes.js";
 import createAdminReportArchiveRoutes from "./routes/adminReportArchiveRoutes.js";
 import authAdmin, {
   requireAdminReauth,
@@ -186,6 +187,7 @@ app.use("/api/admin/audit-logs", adminAuditLogsRoutes);
 app.use("/api/admin", adminPromotionRoutes);
 app.use("/api/admin", adminEmisRegistrationRoutes);
 app.use("/api/admin", adminOptionalSubjectPredictorRoutes);
+app.use("/api/admin", adminOperationsRoutes);
 app.use("/api/classes", classesRoutes);
 app.use("/api/admin/stream-readiness", streamReadinessRoutes);
 app.use("/api/alevel", alevelRoutes);

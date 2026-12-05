@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { loadPdfTools } from "../utils/loadPdfTools";
+import InAppConfirmationDialog from "./InAppConfirmationDialog";
+import useInAppConfirmation from "../hooks/useInAppConfirmation";
 
 /**
  * StudentsMarksPanel handles:
@@ -29,6 +31,7 @@ function formatDateTime(value) {
 }
 
 function StudentsMarksPanel({ apiBase, initialTab, onBack }) {
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
   const [tab, setTab] = useState(initialTab === "Download Marks" ? "Download Marks" : "Add Students");
 
   // students state
@@ -145,12 +148,21 @@ function StudentsMarksPanel({ apiBase, initialTab, onBack }) {
     }
   };
 
-  const handleDeleteStudent = async (id) => {
-    if (!window.confirm("Remove this learner?")) return;
+  const handleDeleteStudent = async (student) => {
+    const approved = await requestConfirmation({
+      title: "Remove learner",
+      message: "This removes the learner from the active register in this workspace.",
+      confirmLabel: "Remove learner",
+      details: [
+        { label: "Learner", value: student.name || "Unknown learner" },
+        { label: "Class", value: `${student.class_level || "—"} ${student.stream || ""}`.trim() },
+      ],
+    });
+    if (!approved) return;
     try {
-      setDeletingStudentId(id);
+      setDeletingStudentId(student.id);
       setStudentError("");
-      const res = await fetch(`${apiBase}/api/students/${id}`, { method: "DELETE" });
+      const res = await fetch(`${apiBase}/api/students/${student.id}`, { method: "DELETE" });
       if (!res.ok) {
         let message = `Request failed with status ${res.status}`;
         try {
@@ -159,7 +171,7 @@ function StudentsMarksPanel({ apiBase, initialTab, onBack }) {
         } catch (_) {}
         throw new Error(message);
       }
-      setStudents((p) => p.filter((s) => s.id !== id));
+      setStudents((p) => p.filter((s) => s.id !== student.id));
     } catch (err) {
       console.error("Error deleting student:", err);
       setStudentError(err.message || "Could not delete student. Please try again.");
@@ -614,7 +626,7 @@ function StudentsMarksPanel({ apiBase, initialTab, onBack }) {
                         <td>{Array.isArray(s.subjects) ? s.subjects.join(", ") : ""}</td>
                         <td>{s.created_at ? formatDateTime(s.created_at) : "—"}</td>
                         <td className="teachers-actions">
-                          <button className="danger-link" onClick={() => handleDeleteStudent(s.id)} disabled={deletingStudentId === s.id}>{deletingStudentId === s.id ? "Deleting…" : "Delete"}</button>
+                          <button className="danger-link" onClick={() => handleDeleteStudent(s)} disabled={deletingStudentId === s.id}>{deletingStudentId === s.id ? "Deleting…" : "Delete"}</button>
                         </td>
                       </tr>
                     ))}
@@ -708,6 +720,7 @@ function StudentsMarksPanel({ apiBase, initialTab, onBack }) {
           </div>
         </div>
       )}
+      <InAppConfirmationDialog {...confirmationProps} />
     </section>
   );
 }

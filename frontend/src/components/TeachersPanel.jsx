@@ -1,5 +1,7 @@
 // src/components/TeachersPanel.jsx
 import React, { useEffect, useState } from "react";
+import InAppConfirmationDialog from "./InAppConfirmationDialog";
+import useInAppConfirmation from "../hooks/useInAppConfirmation";
 
 /**
  * TeachersPanel
@@ -8,6 +10,7 @@ import React, { useEffect, useState } from "react";
  *  - onClose (function) optional, called when user clicks Close
  */
 export default function TeachersPanel({ apiBase = "http://localhost:5001", onClose }) {
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -113,13 +116,22 @@ export default function TeachersPanel({ apiBase = "http://localhost:5001", onClo
   };
 
   // Delete teacher
-  const handleDelete = async (id) => {
-    if (!window.confirm("Remove this teacher?")) return;
+  const handleDelete = async (teacher) => {
+    const approved = await requestConfirmation({
+      title: "Remove teacher",
+      message: "Remove this teacher from the active teacher register after their handover is complete.",
+      confirmLabel: "Remove teacher",
+      details: [
+        { label: "Teacher", value: teacher.name || "Unknown teacher" },
+        { label: "Email", value: teacher.email || "No email" },
+      ],
+    });
+    if (!approved) return;
     setError("");
-    setDeletingId(id);
+    setDeletingId(teacher.id);
 
     try {
-      const res = await fetch(`${apiBase}/api/teachers/${id}`, {
+      const res = await fetch(`${apiBase}/api/teachers/${teacher.id}`, {
         method: "DELETE",
       });
 
@@ -129,7 +141,7 @@ export default function TeachersPanel({ apiBase = "http://localhost:5001", onClo
       }
 
       // Remove locally
-      setTeachers((prev) => prev.filter((t) => t.id !== id));
+      setTeachers((prev) => prev.filter((t) => t.id !== teacher.id));
     } catch (err) {
       console.error("handleDelete error:", err);
       setError(err.message || "Could not delete teacher.");
@@ -230,7 +242,7 @@ export default function TeachersPanel({ apiBase = "http://localhost:5001", onClo
                         <button
                           type="button"
                           className="danger-link"
-                          onClick={() => handleDelete(t.id)}
+                          onClick={() => handleDelete(t)}
                           disabled={deletingId === t.id}
                         >
                           {deletingId === t.id ? "Deleting…" : "Delete"}
@@ -244,6 +256,7 @@ export default function TeachersPanel({ apiBase = "http://localhost:5001", onClo
           )}
         </div>
       </div>
+      <InAppConfirmationDialog {...confirmationProps} />
     </section>
   );
 }

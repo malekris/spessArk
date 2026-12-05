@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { adminFetch } from "../../lib/api";
 import { normalizeSchoolCalendar } from "../../utils/schoolCalendar";
+import InAppConfirmationDialog from "../InAppConfirmationDialog";
+import useInAppConfirmation from "../../hooks/useInAppConfirmation";
 import "./ParentBatchReportRelease.css";
 
 const LEVEL_OPTIONS = {
@@ -69,6 +71,7 @@ export default function ParentBatchReportRelease({
   setNotice,
   setError,
 }) {
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
   const [selection, setSelection] = useState(() => ({
     level: "O_LEVEL",
     classLevel: "S1",
@@ -271,12 +274,19 @@ export default function ParentBatchReportRelease({
       setError("Private Cloudflare R2 storage is not connected. Configure PARENT_R2_* or the private BACKUP_R2_* credentials on Railway.");
       return;
     }
-    const replacementNote = alreadyReleasedCount
-      ? ` ${alreadyReleasedCount} existing report${alreadyReleasedCount === 1 ? "" : "s"} will be replaced.`
-      : "";
-    if (!window.confirm(`Release ${readyCandidates.length} report card${readyCandidates.length === 1 ? "" : "s"} now?${replacementNote}`)) {
-      return;
-    }
+    const approved = await requestConfirmation({
+      title: "Release report cards to parents",
+      message: "Generate the ready report cards and publish them to linked parent accounts.",
+      confirmLabel: "Release reports",
+      tone: "warning",
+      details: [
+        { label: "Ready reports", value: String(readyCandidates.length) },
+        { label: "Replacing", value: String(alreadyReleasedCount) },
+        { label: "Class", value: `${selection.classLevel} ${selection.stream}` },
+        { label: "Period", value: `${selection.term} ${selection.academicYear}` },
+      ],
+    });
+    if (!approved) return;
 
     setReleasing(true);
     setNotice("");
@@ -403,6 +413,7 @@ export default function ParentBatchReportRelease({
           ))}
         </div>
       )}
+      <InAppConfirmationDialog {...confirmationProps} />
     </div>
   );
 }

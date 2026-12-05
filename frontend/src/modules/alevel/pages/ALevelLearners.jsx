@@ -8,6 +8,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { adminFetch } from "../../../lib/api";
 import { loadPdfTools } from "../../../utils/loadPdfTools";
+import InAppConfirmationDialog from "../../../components/InAppConfirmationDialog";
+import useInAppConfirmation from "../../../hooks/useInAppConfirmation";
 import ALevelAdminShell from "../components/ALevelAdminShell";
 import ALevelMarksheetCard from "../components/ALevelMarksheetCard";
 import "../../../pages/AdminDashboard.css";
@@ -98,6 +100,7 @@ function normalizeComparableText(value) {
 // Component
 // -------------------------
 export default function ALevelLearners() {
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
   // -----------------------
   // Local state
   // -----------------------
@@ -327,10 +330,19 @@ export default function ALevelLearners() {
     setError("");
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete learner?")) return;
+  const handleDelete = async (learner) => {
+    const approved = await requestConfirmation({
+      title: "Delete A-Level learner",
+      message: "This removes the learner from the active A-Level register. Review the learner before continuing.",
+      confirmLabel: "Delete learner",
+      details: [
+        { label: "Learner", value: learner.name || "Unknown learner" },
+        { label: "Stream", value: learner.stream || "Not assigned" },
+      ],
+    });
+    if (!approved) return;
     try {
-      await adminFetch(`${API}/learners/${id}`, { method: "DELETE" });
+      await adminFetch(`${API}/learners/${learner.id}`, { method: "DELETE" });
       fetchLearners();
     } catch (err) {
       console.error("delete", err);
@@ -770,7 +782,7 @@ export default function ALevelLearners() {
                             </button>
                             <button
                               className="danger-link alevel-action-btn alevel-danger-btn"
-                              onClick={() => handleDelete(l.id)}
+                              onClick={() => handleDelete(l)}
                             >
                               Delete
                             </button>
@@ -786,6 +798,7 @@ export default function ALevelLearners() {
             {!loading && <ALevelMarksheetCard learners={learners} />}
           </div>
         </div>
+        <InAppConfirmationDialog {...confirmationProps} />
       </>
     </ALevelAdminShell>
   );

@@ -1,0 +1,330 @@
+.admin-tool-shelf {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 1.2rem;
+}
+
+.admin-tool-shelf-section {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #08111f;
+}
+
+.admin-tool-shelf-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: #0c192a;
+}
+
+.admin-tool-shelf-section h3 {
+  margin: 0;
+  color: #e7eff8;
+  font-size: 0.78rem;
+  letter-spacing: 0;
+}
+
+.admin-tool-shelf-section header span {
+  color: #7dd3fc;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.admin-tool-shelf-list {
+  display: grid;
+}
+
+.admin-tool-shelf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 58px;
+  padding: 0.5rem 0.65rem 0.5rem 0.9rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.admin-tool-shelf-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-tool-shelf-open {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-tool-shelf-open strong,
+.admin-tool-shelf-open small {
+  display: block;
+}
+
+.admin-tool-shelf-open strong {
+  color: #e7eff8;
+  font-size: 0.76rem;
+}
+
+.admin-tool-shelf-open small {
+  margin-top: 0.15rem;
+  color: #8496ad;
+  font-size: 0.68rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-tool-pin {
+  min-width: 50px;
+  min-height: 31px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 5px;
+  background: #101d2d;
+  color: #8fa1b8;
+  font: inherit;
+  font-size: 0.65rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.admin-tool-pin.is-pinned {
+  border-color: rgba(250, 204, 21, 0.45);
+  background: #4d380d;
+  color: #fef08a;
+}
+
+.admin-tool-shelf-empty {
+  margin: 0;
+  padding: 1.1rem 0.9rem;
+  color: #7f90a6;
+  font-size: 0.72rem;
+}
+
+.admin-card-pin-control {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 2;
+  min-width: 42px;
+  min-height: 28px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 5px;
+  background: #101d2d;
+  color: #899bb0;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.admin-card-pin-control.is-pinned {
+  border-color: rgba(250, 204, 21, 0.45);
+  background: #4d380d;
+  color: #fef08a;
+}
+
+.admin-grid > .admin-card-recovery-center {
+  border-color: rgba(45, 212, 191, 0.34);
+  background: linear-gradient(145deg, #0a1722 0%, #0c201e 100%);
+}
+
+.admin-grid > .admin-card-recovery-center:hover {
+  border-color: rgba(52, 211, 153, 0.7);
+  box-shadow: 0 18px 42px rgba(5, 150, 105, 0.15);
+}
+
+.admin-grid > .admin-card-recovery-center .card-icon {
+  border: 1px solid rgba(45, 212, 191, 0.34);
+  background: #0d302d;
+  color: #99f6e4;
+}
+
+.admin-grid > .admin-card-recovery-center .card-button {
+  border-color: rgba(45, 212, 191, 0.38);
+  background: #115e59;
+  color: #f0fdfa;
+}
+
+.recovery-center {
+  display: grid;
+  gap: 1rem;
+}
+
+.recovery-center-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 8px;
+  background: #0b1d2d;
+}
+
+.recovery-center-status span,
+.recovery-center-status strong {
+  display: block;
+}
+
+.recovery-center-status span {
+  color: #7dd3fc;
+  font-size: 0.67rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.recovery-center-status strong {
+  margin-top: 0.25rem;
+  color: #edf6ff;
+  font-size: 0.9rem;
+}
+
+.recovery-center-status p {
+  max-width: 480px;
+  margin: 0;
+  color: #8fa1b8;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  text-align: right;
+}
+
+.recovery-center-list {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.recovery-center-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 74px;
+  padding: 0.8rem 0.9rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  background: #08111f;
+}
+
+.recovery-center-row:last-child {
+  border-bottom: 0;
+}
+
+.recovery-center-marker {
+  width: 7px;
+  height: 36px;
+  border-radius: 4px;
+  background: #22c55e;
+}
+
+.recovery-center-row.is-attention .recovery-center-marker {
+  background: #ef4444;
+}
+
+.recovery-center-row.is-watch .recovery-center-marker {
+  background: #f59e0b;
+}
+
+.recovery-center-row.is-protected .recovery-center-marker {
+  background: #38bdf8;
+}
+
+.recovery-center-row strong,
+.recovery-center-row small {
+  display: block;
+}
+
+.recovery-center-row strong {
+  color: #edf6ff;
+  font-size: 0.82rem;
+}
+
+.recovery-center-row small {
+  margin-top: 0.2rem;
+  color: #8fa1b8;
+  font-size: 0.71rem;
+  line-height: 1.4;
+}
+
+.recovery-center-row b {
+  min-width: 30px;
+  color: #f8fafc;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.recovery-center-row button {
+  min-width: 150px;
+  min-height: 35px;
+  border: 1px solid rgba(125, 211, 252, 0.3);
+  border-radius: 6px;
+  background: #10263d;
+  color: #dff5ff;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.admin-root.mode-light .admin-tool-shelf-section,
+.admin-root.mode-light .recovery-center-list,
+.admin-root.mode-light .recovery-center-row {
+  border-color: #dce4ed;
+  background: #ffffff;
+}
+
+.admin-root.mode-light .admin-grid > .admin-card-recovery-center {
+  border-color: #99d9cf;
+  background: #f3fffc;
+}
+
+.admin-root.mode-light .admin-tool-shelf-section > header,
+.admin-root.mode-light .recovery-center-status {
+  border-color: #cbdbe7;
+  background: #edf6fb;
+}
+
+.admin-root.mode-light .admin-tool-shelf-section h3,
+.admin-root.mode-light .admin-tool-shelf-open strong,
+.admin-root.mode-light .recovery-center-status strong,
+.admin-root.mode-light .recovery-center-row strong,
+.admin-root.mode-light .recovery-center-row b {
+  color: #172033;
+}
+
+.admin-root.mode-light .admin-tool-shelf-open small,
+.admin-root.mode-light .admin-tool-shelf-empty,
+.admin-root.mode-light .recovery-center-status p,
+.admin-root.mode-light .recovery-center-row small {
+  color: #58677b;
+}
+
+@media (max-width: 800px) {
+  .admin-tool-shelf {
+    grid-template-columns: 1fr;
+  }
+
+  .recovery-center-status {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .recovery-center-status p {
+    text-align: left;
+  }
+
+  .recovery-center-row {
+    grid-template-columns: 7px minmax(0, 1fr) auto;
+  }
+
+  .recovery-center-row button {
+    grid-column: 2 / 4;
+    width: 100%;
+  }
+}

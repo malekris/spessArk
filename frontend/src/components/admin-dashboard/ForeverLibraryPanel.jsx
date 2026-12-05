@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import generateReportCardPDF from "../reportCardPdf";
+import InAppConfirmationDialog from "../InAppConfirmationDialog";
 import { adminFetch, getAdminHeaders } from "../../lib/api";
+import useInAppConfirmation from "../../hooks/useInAppConfirmation";
 import { normalizeSchoolCalendar } from "../../utils/schoolCalendar";
 import "./ForeverLibraryPanel.css";
 
@@ -91,6 +93,7 @@ const formatDateTime = (value) => {
 };
 
 export default function ForeverLibraryPanel({ defaultYear }) {
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
   const [year, setYear] = useState(String(defaultYear || new Date().getFullYear()));
   const [archives, setArchives] = useState([]);
   const [availableYears, setAvailableYears] = useState([]);
@@ -288,7 +291,17 @@ export default function ForeverLibraryPanel({ defaultYear }) {
       setError(dateError.message);
       return;
     }
-    if (!window.confirm(`Archive every missing O-Level report for ${year}? Existing archives will be kept.`)) return;
+    const approved = await requestConfirmation({
+      title: "Archive missing report cards",
+      message: "Create preserved O-Level PDFs for every missing class, stream, and report period. Existing archives will remain unchanged.",
+      confirmLabel: "Start archiving",
+      tone: "warning",
+      details: [
+        { label: "Academic year", value: year },
+        { label: "Archive scope", value: "S1-S4, North and South, all report periods" },
+      ],
+    });
+    if (!approved) return;
 
     const total = CLASS_LEVELS.length * STREAMS.length * PERIODS.length;
     let completed = 0;
@@ -366,7 +379,18 @@ export default function ForeverLibraryPanel({ defaultYear }) {
     if (running || revisingId) return;
     const period = PERIODS.find((item) => item.value === archive.reportPeriod);
     if (!period) return;
-    if (!window.confirm(`Create version ${archive.version + 1} for ${archive.classLevel} ${archive.stream} ${period.label}?`)) return;
+    const approved = await requestConfirmation({
+      title: "Preserve a revised report",
+      message: "Generate a new frozen PDF version while keeping the previous version in history.",
+      confirmLabel: `Create version ${archive.version + 1}`,
+      tone: "warning",
+      details: [
+        { label: "Class", value: `${archive.classLevel} ${archive.stream}` },
+        { label: "Report", value: period.label },
+        { label: "Current version", value: String(archive.version) },
+      ],
+    });
+    if (!approved) return;
     setRevisingId(archive.id);
     setError("");
     setNotice("");
@@ -630,6 +654,7 @@ export default function ForeverLibraryPanel({ defaultYear }) {
           </div>
         )}
       </section>
+      <InAppConfirmationDialog {...confirmationProps} />
     </div>
   );
 }

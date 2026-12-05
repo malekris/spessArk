@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { adminFetch } from "../../../lib/api";
+import InAppConfirmationDialog from "../../../components/InAppConfirmationDialog";
+import useInAppConfirmation from "../../../hooks/useInAppConfirmation";
 import ALevelAdminShell from "../components/ALevelAdminShell";
 
 const STREAMS = ["S5 Arts", "S5 Sciences", "S6 Arts", "S6 Sciences"];
@@ -12,6 +14,7 @@ const formatDateTime = (value) => {
 };
 
 export default function ALevelPromotions() {
+  const { requestConfirmation, confirmationProps } = useInAppConfirmation();
   const [tab, setTab] = useState("promote");
   const [form, setForm] = useState({ stream: "S5 Arts", academicYear: DEFAULT_YEAR, notes: "" });
   const [preview, setPreview] = useState(null);
@@ -64,11 +67,20 @@ export default function ALevelPromotions() {
   };
 
   const executePromotion = async () => {
-    const action = isGraduation ? "graduate and archive" : "promote";
     const count = Number(preview?.eligibleCount || 0);
-    if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} ${count} eligible learners from ${form.stream}?`)) {
-      return;
-    }
+    const approved = await requestConfirmation({
+      title: isGraduation ? "Graduate and archive learners" : "Promote learners to S6",
+      message: isGraduation
+        ? "Eligible S6 learners will leave the active register and move into the graduate archive."
+        : "Eligible S5 learners will move into their matching S6 stream.",
+      confirmLabel: isGraduation ? "Graduate and archive" : "Promote learners",
+      details: [
+        { label: "Eligible learners", value: String(count) },
+        { label: "Current stream", value: form.stream },
+        { label: "Academic year", value: form.academicYear.trim() },
+      ],
+    });
+    if (!approved) return;
 
     setExecuteLoading(true);
     setError("");
@@ -334,6 +346,7 @@ export default function ALevelPromotions() {
           </>
         )}
       </section>
+      <InAppConfirmationDialog {...confirmationProps} />
     </ALevelAdminShell>
   );
 }

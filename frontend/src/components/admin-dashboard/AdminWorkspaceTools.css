@@ -152,6 +152,32 @@
   color: #f0fdfa;
 }
 
+.admin-ops-command-card {
+  border-color: rgba(56, 189, 248, 0.28);
+  background: #091725;
+}
+
+.admin-ops-command-card .admin-ops-utility-hero {
+  border-color: rgba(56, 189, 248, 0.24);
+  background: #0d2032;
+}
+
+.admin-ops-command-card .admin-ops-utility-icon {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: #0c3048;
+  color: #bae6fd;
+}
+
+.admin-root.mode-light .admin-ops-command-card {
+  border-color: #b6dcef;
+  background: #f5fbff;
+}
+
+.admin-root.mode-light .admin-ops-command-card .admin-ops-utility-hero {
+  border-color: #c8e4f2;
+  background: #eaf7fd;
+}
+
 .recovery-center {
   display: grid;
   gap: 1rem;

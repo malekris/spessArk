@@ -24,11 +24,13 @@ import AdminPopulationSummary from "../components/admin-dashboard/AdminPopulatio
 import AdminActionCenter from "../components/admin-dashboard/AdminActionCenter";
 import TermClosingControlRoom from "../components/admin-dashboard/TermClosingControlRoom";
 import AdminCommandSearch from "../components/admin-dashboard/AdminCommandSearch";
+import GlobalCommandSearchCard from "../components/admin-dashboard/GlobalCommandSearchCard";
 import DataQualityScanner from "../components/admin-dashboard/DataQualityScanner";
 import PinnedRecentTools from "../components/admin-dashboard/PinnedRecentTools";
 import RecoveryCenter from "../components/admin-dashboard/RecoveryCenter";
 import { scanAdminDataQuality } from "../components/admin-dashboard/dataQualityScanUtils";
 import { countRequiredArchiveGaps } from "../components/admin-dashboard/adminOperationsUtils";
+import { getAdminCommandShortcut } from "../components/admin-dashboard/adminCommandSearchUtils";
 import {
   PINNED_ADMIN_TOOLS_KEY,
   RECENT_ADMIN_TOOLS_KEY,
@@ -424,7 +426,6 @@ export default function AdminDashboard() {
   };
 
   const loadDatabaseBackupStatus = async () => {
-    setDatabaseBackupStatusLoading(true);
     setDatabaseBackupStatusError("");
 
     try {
@@ -437,8 +438,6 @@ export default function AdminDashboard() {
       setDatabaseBackupStatusError(
         err.message || "Failed to read database backup status."
       );
-    } finally {
-      setDatabaseBackupStatusLoading(false);
     }
   };
 
@@ -611,7 +610,6 @@ export default function AdminDashboard() {
   const [databaseBackupStatus, setDatabaseBackupStatus] = useState(
     DEFAULT_DATABASE_BACKUP_STATUS
   );
-  const [databaseBackupStatusLoading, setDatabaseBackupStatusLoading] = useState(false);
   const [databaseBackupStatusError, setDatabaseBackupStatusError] = useState("");
   const [maintenanceSettings, setMaintenanceSettings] = useState(DEFAULT_MAINTENANCE_STATE);
   const [maintenanceDraft, setMaintenanceDraft] = useState(DEFAULT_MAINTENANCE_STATE);
@@ -3918,6 +3916,9 @@ export default function AdminDashboard() {
       onRun: fetchAdminOperations,
     },
   ];
+  const adminCommandShortcut = getAdminCommandShortcut(
+    typeof navigator !== "undefined" ? navigator.platform : ""
+  );
 
   const s1Students = activeStudents.filter((s) => s.class_level === "S1").length;
   const s2Students = activeStudents.filter((s) => s.class_level === "S2").length;
@@ -5523,8 +5524,8 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          <div className="panel-grid">
-            <div className="panel-card">
+          <div className="panel-grid calendar-panel-grid">
+            <div className="panel-card calendar-editor-panel">
               <div className="panel-card-header" style={{ marginBottom: "1rem" }}>
                 <div>
                   <h3 style={{ marginBottom: "0.2rem" }}>Calendar Editor</h3>
@@ -5594,7 +5595,7 @@ export default function AdminDashboard() {
               </form>
             </div>
 
-            <div className="panel-card">
+            <div className="panel-card calendar-preview-panel">
               <div className="panel-card-header" style={{ marginBottom: "1rem" }}>
                 <div>
                   <h3 style={{ marginBottom: "0.2rem" }}>Live Preview</h3>
@@ -5881,7 +5882,7 @@ export default function AdminDashboard() {
             aria-label="Open global command search"
           >
             <span>Search</span>
-            <kbd>{typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd K" : "Ctrl K"}</kbd>
+            <kbd>{adminCommandShortcut}</kbd>
           </button>
 
           <label className="admin-year-select-shell" htmlFor="admin-dashboard-year">
@@ -6162,92 +6163,11 @@ export default function AdminDashboard() {
       </div>
     </article>
 
-    <article className="admin-ops-card admin-ops-card-utility">
-      <div className="admin-ops-card-head">
-        <div>
-          <h3>Backup Safety</h3>
-          <p>Production database protection without browser-triggered full-table scans.</p>
-        </div>
-        <span
-          className={`admin-ops-badge ${
-            databaseBackupStatus.dashboardDownloadEnabled
-              ? "admin-ops-badge-rose"
-              : databaseBackupStatus.backgroundJobEnabled
-                ? "admin-ops-badge-green"
-                : "admin-ops-badge-gold"
-          }`}
-        >
-          {databaseBackupStatusLoading
-            ? "Checking"
-            : databaseBackupStatus.dashboardDownloadEnabled
-              ? "Legacy On"
-              : databaseBackupStatus.backgroundJobEnabled
-                ? "Scheduled"
-                : "Protected"}
-        </span>
-      </div>
-
-      <div className="admin-ops-utility-hero">
-        <div
-          className="admin-ops-utility-icon admin-ops-utility-icon-database"
-          aria-hidden="true"
-        >
-          DB
-        </div>
-        <div className="admin-ops-utility-copy">
-          <strong>Browser Dump Offline</strong>
-          <span>{databaseBackupStatus.message}</span>
-        </div>
-      </div>
-
-      <div className="admin-ops-kpi-grid admin-ops-utility-kpis">
-        <div className="admin-ops-kpi admin-ops-utility-kpi">
-          <span>Dashboard Trigger</span>
-          <strong>
-            {databaseBackupStatus.dashboardDownloadEnabled ? "Enabled" : "Disabled"}
-          </strong>
-          <small>No full scans from the browser</small>
-        </div>
-        <div className="admin-ops-kpi admin-ops-utility-kpi">
-          <span>Approved Method</span>
-          <strong>Resilient CLI</strong>
-          <small>Validated, resumable SQL archive</small>
-        </div>
-        <div className="admin-ops-kpi admin-ops-utility-kpi">
-          <span>Private Storage</span>
-          <strong>
-            {databaseBackupStatus.protectedStorageConfigured ? "Ready" : "Pending"}
-          </strong>
-          <small>Separate from public Vine media</small>
-        </div>
-      </div>
-
-      <div className="admin-ops-utility-status" role="status" aria-live="polite">
-        <span className="admin-ops-utility-status-dot" aria-hidden="true" />
-        <div>
-          <strong>
-            {databaseBackupStatus.backgroundJobEnabled
-              ? "Scheduled backup worker active"
-              : "Manual resilient backup mode"}
-          </strong>
-          <span>
-            {databaseBackupStatus.lastBackup?.generatedAt
-              ? `Last protected archive: ${formatDateTime(databaseBackupStatus.lastBackup.generatedAt)}`
-              : "No private scheduled archive has reported yet."}
-          </span>
-        </div>
-      </div>
-
-      {(databaseBackupStatusError || databaseBackupStatus.statusError) && (
-        <div className="panel-alert panel-alert-error" style={{ margin: 0 }}>
-          {databaseBackupStatusError || databaseBackupStatus.statusError}
-        </div>
-      )}
-
-      <p className="admin-ops-note admin-ops-utility-note">
-        Database archives cannot be generated or downloaded from this dashboard. Backup credentials and archives remain outside the browser.
-      </p>
-    </article>
+    <GlobalCommandSearchCard
+      commands={adminCommands}
+      shortcut={adminCommandShortcut}
+      onOpen={() => setCommandSearchOpen(true)}
+    />
 
     <article className="admin-ops-card admin-ops-card-utility">
       <div className="admin-ops-card-head">

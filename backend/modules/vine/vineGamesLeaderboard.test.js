@@ -29,6 +29,7 @@ test('leaderboard returns each player’s highest score and filters private, hid
   assert.deepEqual(query.params, [42, 42]);
   assert.match(query.sql, /extra\.merge_best/);
   assert.match(query.sql, /extra\.scramble_level/);
+  assert.match(query.sql, /warfare\.levels_cleared/);
   const board = [2, 4, ...Array(14).fill(0)];
   const saved = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'merge', board, score: 8 }) });
   assert.equal(saved.status, 200);
@@ -39,4 +40,11 @@ test('leaderboard returns each player’s highest score and filters private, hid
   const scramble = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'scramble', level: 2 }) });
   assert.equal(scramble.status, 200);
   assert.ok(calls.some((call) => call.sql.includes('INSERT INTO vine_game_extra_progress') && call.sql.includes('scramble_level')));
+  const warfare = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'warfare', level: 3 }) });
+  assert.equal(warfare.status, 200);
+  const warfareQuery = calls.find((call) => call.sql.includes('INSERT INTO vine_game_warfare_progress'));
+  assert.deepEqual(warfareQuery.params, [42, 3]);
+  assert.match(warfareQuery.sql, /GREATEST/);
+  const invalidWarfare = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'warfare', level: 11 }) });
+  assert.equal(invalidWarfare.status, 400);
 });

@@ -60,6 +60,12 @@ export default function createVineDelightRouter({
         scramble_level INT NOT NULL DEFAULT 1,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_warfare_progress (
+        user_id INT NOT NULL PRIMARY KEY,
+        levels_cleared INT NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
     `); })().catch((error) => { gamesSchemaPromise = null; throw error; });
     return gamesSchemaPromise;
   };
@@ -71,11 +77,12 @@ export default function createVineDelightRouter({
       const row = rows[0];
       const [extraRows] = await db.query('SELECT merge_best, merge_state, scramble_level FROM vine_game_extra_progress WHERE user_id = ?', [Number(req.user.id)]);
       const extra = extraRows[0];
+      const [warfareRows] = await db.query('SELECT levels_cleared FROM vine_game_warfare_progress WHERE user_id = ?', [Number(req.user.id)]);
       let guesses = [];
       let mergeState = null;
       try { guesses = JSON.parse(row?.word_guesses || '[]'); } catch { /* Older invalid data is ignored. */ }
       try { mergeState = JSON.parse(extra?.merge_state || 'null'); } catch { /* Invalid saved games are ignored. */ }
-      return res.json({ word_day: row?.word_day || '', word_guesses: Array.isArray(guesses) ? guesses : [], word_wins: Number(row?.word_wins || 0), memory_level: Number(row?.memory_level || 1), runner_best: Number(row?.runner_best || 0), merge_best: Number(extra?.merge_best || 0), merge_state: mergeState, scramble_level: Number(extra?.scramble_level || 1) });
+      return res.json({ word_day: row?.word_day || '', word_guesses: Array.isArray(guesses) ? guesses : [], word_wins: Number(row?.word_wins || 0), memory_level: Number(row?.memory_level || 1), runner_best: Number(row?.runner_best || 0), merge_best: Number(extra?.merge_best || 0), merge_state: mergeState, scramble_level: Number(extra?.scramble_level || 1), warfare_cleared: Number(warfareRows[0]?.levels_cleared || 0) });
     } catch (error) { console.error('Vine games progress error:', error); return res.status(500).json({ message: 'Could not load game progress' }); }
   });
 
@@ -86,18 +93,20 @@ export default function createVineDelightRouter({
       const viewerId = Number(req.user.id);
       const [rows] = await db.query(`
         SELECT u.username, u.display_name, u.avatar_url,
-          GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), COALESCE(extra.merge_best, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) AS score,
+          GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), COALESCE(extra.merge_best, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0), COALESCE(warfare.levels_cleared, 0)) AS score,
           CASE
-            WHEN COALESCE(extra.merge_best, 0) >= GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) THEN 'merge'
-            WHEN progress.runner_best >= GREATEST(progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) THEN 'runner'
-            WHEN progress.word_wins >= GREATEST(IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) THEN 'word'
-            WHEN IF(progress.memory_level > 1, progress.memory_level, 0) >= IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0) THEN 'memory'
-            ELSE 'scramble'
+            WHEN COALESCE(extra.merge_best, 0) >= GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0), COALESCE(warfare.levels_cleared, 0)) THEN 'merge'
+            WHEN progress.runner_best >= GREATEST(progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0), COALESCE(warfare.levels_cleared, 0)) THEN 'runner'
+            WHEN progress.word_wins >= GREATEST(IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0), COALESCE(warfare.levels_cleared, 0)) THEN 'word'
+            WHEN IF(progress.memory_level > 1, progress.memory_level, 0) >= GREATEST(IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0), COALESCE(warfare.levels_cleared, 0)) THEN 'memory'
+            WHEN IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0) >= COALESCE(warfare.levels_cleared, 0) THEN 'scramble'
+            ELSE 'warfare'
           END AS game
         FROM vine_game_progress progress
         LEFT JOIN vine_game_extra_progress extra ON extra.user_id = progress.user_id
+        LEFT JOIN vine_game_warfare_progress warfare ON warfare.user_id = progress.user_id
         JOIN vine_users u ON u.id = progress.user_id
-        WHERE GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), COALESCE(extra.merge_best, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) > 0
+        WHERE GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), COALESCE(extra.merge_best, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0), COALESCE(warfare.levels_cleared, 0)) > 0
           AND COALESCE(u.is_private, 0) = 0
           AND COALESCE(u.hide_from_search, 0) = 0
           AND u.deactivated_at IS NULL
@@ -130,6 +139,8 @@ export default function createVineDelightRouter({
         await db.query('INSERT INTO vine_game_extra_progress (user_id, merge_best, merge_state) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE merge_best = GREATEST(merge_best, VALUES(merge_best)), merge_state = VALUES(merge_state)', [userId, score, JSON.stringify({ board, score })]);
       } else if (game === 'scramble' && Number.isInteger(level) && level >= 1 && level <= 1000) {
         await db.query('INSERT INTO vine_game_extra_progress (user_id, scramble_level) VALUES (?, ?) ON DUPLICATE KEY UPDATE scramble_level = GREATEST(scramble_level, VALUES(scramble_level))', [userId, level]);
+      } else if (game === 'warfare' && Number.isInteger(level) && level >= 1 && level <= 10) {
+        await db.query('INSERT INTO vine_game_warfare_progress (user_id, levels_cleared) VALUES (?, ?) ON DUPLICATE KEY UPDATE levels_cleared = GREATEST(levels_cleared, VALUES(levels_cleared))', [userId, level]);
       } else return res.status(400).json({ message: 'Invalid game progress' });
       return res.json({ success: true });
     } catch (error) { console.error('Vine games save error:', error); return res.status(500).json({ message: 'Could not save game progress' }); }

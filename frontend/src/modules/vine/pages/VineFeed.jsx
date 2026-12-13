@@ -12,6 +12,7 @@ import { createClientRequestId } from "../../../utils/requestId";
 import { getCurrentVinePostSource } from "../utils/postSource";
 import VineEClassFeedRail from "../eclass/VineEClassFeedRail";
 import SuspensionCountdown from "../components/SuspensionCountdown";
+import VineFeedGamesLeaderboard from "../components/VineFeedGamesLeaderboard";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const DAILY_PROMPTS = [
@@ -3556,6 +3557,8 @@ export default function VineFeed() {
             </div>
           </div>
         )}
+
+        {!isNewsTab && <VineFeedGamesLeaderboard token={token} />}
 
         {/* Feed Posts */}
         <div className="vine-posts-list">

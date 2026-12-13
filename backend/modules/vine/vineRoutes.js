@@ -27,6 +27,7 @@ import createVineCommunityEClassRouter from "./vineCommunityEClassRoutes.js";
 import createVineAvatarThumbnailRouter from "./vineAvatarThumbnailRoutes.js";
 import createVineNotificationRouter from "./vineNotificationRoutes.js";
 import createVineDelightRouter from "./vineDelightRoutes.js";
+import createVineMultiplayerRouter from "./vineMultiplayerRoutes.js";
 import createVineProfileMediaRouter from "./vineProfileMediaRoutes.js";
 import { endEClassRuntimeSession } from "./vineEClassSocket.js";
 import { VINE_READ_NOTIFICATION_RETENTION_DAYS, createCleanupExpiredReadNotifications } from "./vineNotificationCleanup.js";
@@ -2900,6 +2901,11 @@ const notifyUsersBulk = async ({ userIds = [], actorId, type, postId = null, com
 };
 
 let vineDelightRouter = null;
+let vineMultiplayerRouter = null;
+router.use((req, res, next) => {
+  if (!vineMultiplayerRouter) vineMultiplayerRouter = createVineMultiplayerRouter({ db, authenticate, notifyUser });
+  return vineMultiplayerRouter(req, res, next);
+});
 router.use((req, res, next) => {
   if (!vineDelightRouter) {
     vineDelightRouter = createVineDelightRouter({

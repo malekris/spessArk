@@ -147,6 +147,8 @@ export default function VineNotifications() {
     const meta = getMeta(notification);
     const actorUsername = getActorUsername(notification);
 
+    if (["game_invite", "game_turn", "game_finished"].includes(notification.type)) return `/vine/games?multiplayer=1${meta.match_id ? `&match=${encodeURIComponent(meta.match_id)}` : ''}`;
+
     if ((notification.type === "follow" || notification.type === "follow_request_accepted") && actorUsername) {
       return `/vine/profile/${actorUsername}`;
     }
@@ -289,6 +291,9 @@ export default function VineNotifications() {
       case "follow_request": return "requested to follow you";
       case "follow_request_accepted": return "accepted your follow request";
       case "poke": return meta.poked_back ? "poked you back" : "poked you";
+      case "game_invite": return "invited you to play Vine Archery 🏹";
+      case "game_turn": return "finished their turn in Vine Archery 🏹";
+      case "game_finished": return "finished your Vine Archery match 🏹";
       case "weekly_rewind_shared": return "shared a Vine Weekly Rewind 🎞️";
       case "monthly_rewind_shared": return "shared a Vine Monthly Rewind 🌙";
       case "yearly_rewind_shared": return "shared a Vine End-of-Year Rewind ✨";

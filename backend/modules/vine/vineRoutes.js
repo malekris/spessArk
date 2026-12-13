@@ -2908,6 +2908,7 @@ router.use((req, res, next) => {
       authOptional,
       ensureCommunitySchema,
       ensurePokeSchema,
+      ensureAdvancedSettingsSchema,
       getCommunityRole,
       isCommunityModOrOwner,
       isUserBlocked,

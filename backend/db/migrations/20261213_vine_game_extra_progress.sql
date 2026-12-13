@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS vine_game_extra_progress (
+  user_id INT NOT NULL PRIMARY KEY,
+  merge_best INT NOT NULL DEFAULT 0,
+  merge_state TEXT NULL,
+  scramble_level INT NOT NULL DEFAULT 1,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

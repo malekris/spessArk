@@ -1,0 +1,73 @@
+.vine-games-page { min-height: 100vh; background: radial-gradient(circle at 85% 5%, #206b48, transparent 35%), linear-gradient(145deg, #031e15, #064e3b); color: #f0fdf4; padding: 24px 18px 60px; }
+.vine-games-header { max-width: 1050px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #a7f3d0; font-size: .76rem; font-weight: 900; letter-spacing: .13em; }
+.vine-games-header a { color: #e5fff0; letter-spacing: 0; text-decoration: none; padding: 10px 14px; border: 1px solid #ffffff40; border-radius: 999px; }
+.vine-games-wrap { max-width: 1050px; margin: 0 auto; }
+.vine-games-intro { padding: 60px 0 30px; }
+.vine-games-intro > span { color: #bef264; font-weight: 900; font-size: .75rem; letter-spacing: .16em; }
+.vine-games-intro h1 { margin: 10px 0; font-size: clamp(2.7rem, 8vw, 5rem); letter-spacing: -.055em; line-height: 1; }
+.vine-games-intro p, .vine-game-panel > p { color: #c7e9d7; line-height: 1.6; }
+.vine-games-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+.vine-game-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 270px; text-align: left; padding: 24px; border: 1px solid #ffffff35; border-radius: 24px; color: #f0fdf4; background: #ffffff14; cursor: pointer; font: inherit; }
+.vine-game-card.memory { background: linear-gradient(145deg, #316441, #174638); }
+.vine-game-card.runner { background: linear-gradient(145deg, #775a1d, #315137); }
+.vine-game-card.merge { background: linear-gradient(145deg, #27694b, #154b39); }
+.vine-game-card.scramble { background: linear-gradient(145deg, #574d80, #304e52); }
+.vine-game-card > span { font-size: 2.4rem; }
+.vine-game-card small { margin-top: 8px; color: #bef264; letter-spacing: .14em; font-weight: 900; }
+.vine-game-card strong { font-size: 1.45rem; }
+.vine-game-card p { margin: 0; color: #d1fae5; line-height: 1.5; }
+.vine-game-card b { margin-top: auto; color: #dcfce7; }
+.vine-game-panel { max-width: 660px; margin: 0 auto; padding: clamp(20px, 5vw, 36px); border: 1px solid #ffffff30; border-radius: 26px; background: #062d20; box-shadow: 0 22px 55px #00180f66; }
+.vine-game-panel h2 { margin: 20px 0 8px; font-size: 2rem; }
+.vine-games-back, .vine-games-subtle { color: #bbf7d0; background: transparent; border: 0; padding: 8px 0; font-weight: 800; cursor: pointer; }
+.vine-word-board { display: grid; gap: 7px; justify-content: center; margin: 25px 0 16px; }
+.vine-word-row { display: flex; gap: 7px; }
+.vine-word-tile { display: grid; place-items: center; width: clamp(43px, 12vw, 56px); aspect-ratio: 1; border: 2px solid #5d8d75; border-radius: 10px; font-weight: 900; font-size: 1.4rem; }
+.vine-word-tile.correct { background: #15803d; border-color: #4ade80; }.vine-word-tile.present { background: #a16207; border-color: #facc15; }.vine-word-tile.absent { background: #435d50; border-color: #435d50; }
+.vine-word-key { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; color: #d1fae5; font-size: .75rem; }
+.vine-word-form { margin-top: 24px; }.vine-word-form label { display: block; margin-bottom: 8px; font-weight: 800; }.vine-word-form div { display: flex; gap: 8px; }.vine-word-form input { min-width: 0; flex: 1; padding: 12px; border: 1px solid #9ccdb0; border-radius: 12px; font-size: 1.1rem; letter-spacing: .2em; text-transform: uppercase; }
+.vine-word-form button, .vine-game-result button { padding: 10px 16px; border: 0; border-radius: 12px; background: #bef264; color: #14331b; font-weight: 900; cursor: pointer; }.vine-word-form button:disabled { opacity: .5; }
+.vine-memory-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 24px 0; }.vine-memory-grid button { aspect-ratio: 1; border: 1px solid #82d8a4; border-radius: 16px; background: #167355; color: #b9f6cb; font-size: clamp(1.5rem, 7vw, 2.3rem); cursor: pointer; }.vine-memory-grid button.open { background: #e8fff0; opacity: 1; }
+.vine-game-result { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; margin: 20px 0; border-radius: 16px; background: #195b3c; color: #f0fdf4; font-weight: 800; }
+.vine-runner-score { margin: 20px 0 10px; font-size: 2rem; font-weight: 900; }.vine-runner-score small { font-size: .7rem; color: #a7f3d0; }
+.vine-runner-track { position: relative; display: block; width: 100%; height: 200px; overflow: hidden; border: 0; border-radius: 18px; background: linear-gradient(#b8edce, #eaffdc); cursor: pointer; touch-action: manipulation; }.vine-runner-sky { position: absolute; top: 18px; left: 15px; font-size: 1.4rem; }.vine-runner-player, .vine-runner-obstacle { position: absolute; z-index: 1; font-size: 2rem; }.vine-runner-player { left: 10%; }.vine-runner-obstacle { bottom: 20px; }.vine-runner-ground { position: absolute; bottom: 0; left: 0; width: 100%; height: 24px; background: #298257; }.vine-runner-hint { text-align: center; font-size: .85rem; }
+.vine-games-notice { padding: 12px; margin-bottom: 16px; border-radius: 12px; background: #78350f; color: #fff7ed; }.vine-games-notice button { color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.vine-merge-scores { display: flex; gap: 10px; margin: 18px 0; }.vine-merge-scores span { display: grid; gap: 3px; flex: 1; padding: 10px 14px; border-radius: 12px; background: #ffffff12; color: #c7e9d7; font-size: .75rem; font-weight: 800; }.vine-merge-scores strong { color: #fff; font-size: 1.2rem; }
+.vine-merge-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; width: min(100%, 420px); margin: 0 auto; padding: 9px; border-radius: 18px; background: #174f3b; touch-action: none; }.vine-merge-tile { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; border-radius: 11px; background: #ffffff13; color: #17462c; font-size: clamp(1rem, 5vw, 1.7rem); font-weight: 900; }.vine-merge-tile.filled { background: #d9f99d; }
+.vine-merge-controls { display: flex; justify-content: center; gap: 8px; margin: 14px 0; }.vine-merge-controls button { min-width: 48px; min-height: 44px; border: 1px solid #95d7ad; border-radius: 12px; background: #166b4d; color: #fff; font-size: 1.2rem; font-weight: 900; }.vine-merge-controls button:disabled, .vine-game-result button:disabled { opacity: .55; }
+.vine-scramble-letters { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin: 28px 0; }.vine-scramble-letters span { display: grid; place-items: center; width: clamp(31px, 9vw, 48px); aspect-ratio: 1; border: 1px solid #a7e8bd; border-radius: 10px; background: #1b7252; color: #fff; font-size: 1.25rem; font-weight: 900; }.vine-scramble-message { color: #d9f99d; font-weight: 800; }
+.vine-scramble-hint { padding: 12px 14px; border: 1px solid #bde98455; border-radius: 12px; background: #d9f99d19; color: #e8fbc9; font-size: .9rem; line-height: 1.5; }
+.vine-games-leaderboard { max-width: 700px; margin: 32px auto 0; padding: clamp(18px, 4vw, 28px); border: 1px solid #ffffff30; border-radius: 24px; background: #062d20; box-shadow: 0 22px 55px #00180f44; }
+.vine-leaderboard-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.vine-leaderboard-heading div > span { color: #bef264; font-size: .68rem; font-weight: 900; letter-spacing: .15em; }
+.vine-leaderboard-heading h2 { margin: 7px 0; font-size: 1.65rem; color: #f0fdf4; }
+.vine-leaderboard-heading p { margin: 0; color: #bce3cc; font-size: .88rem; }
+.vine-leaderboard-badge { flex: none; padding: 7px 10px; border-radius: 999px; background: #d9f99d; color: #194321; font-size: .65rem; font-weight: 900; }
+.vine-leaderboard-tabs { display: flex; gap: 6px; padding: 5px; margin: 22px 0 10px; border-radius: 14px; background: #ffffff0d; }
+.vine-leaderboard-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; color: #c6e5d2; font-weight: 800; cursor: pointer; }
+.vine-leaderboard-tabs button.active { background: #d9f99d; color: #153c24; }
+.vine-leaderboard-list { list-style: none; padding: 0; margin: 0; }
+.vine-leaderboard-list li { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid #ffffff1c; }
+.vine-leaderboard-rank { width: 26px; color: #bef264; text-align: center; font-weight: 900; }
+.vine-leaderboard-player { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: #f0fdf4; text-decoration: none; }
+.vine-leaderboard-player > span:last-child { min-width: 0; display: grid; gap: 3px; }
+.vine-leaderboard-player strong, .vine-leaderboard-player small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vine-leaderboard-player small, .vine-leaderboard-score small { color: #a7cfb6; font-size: .72rem; }
+.vine-leaderboard-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: #b8edce; color: #064e3b; font-weight: 900; }
+.vine-leaderboard-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.vine-leaderboard-score { display: grid; text-align: right; gap: 3px; }
+.vine-leaderboard-empty, .vine-leaderboard-note { color: #bce3cc; font-size: .82rem; line-height: 1.5; }
+.vine-leaderboard-empty { padding: 12px 0; }.vine-leaderboard-empty button { color: #d9f99d; border: 0; background: transparent; text-decoration: underline; cursor: pointer; }
+.vine-leaderboard-note { margin: 16px 0 0; font-size: .73rem; }
+@media (max-width: 700px) {
+  .vine-games-intro { padding: 38px 0 24px; }
+  .vine-games-grid { grid-template-columns: 1fr; gap: 10px; }
+  .vine-game-card { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 12px; row-gap: 3px; align-items: center; min-height: 0; padding: 14px; border-radius: 18px; }
+  .vine-game-card > span { grid-column: 1; grid-row: 1 / span 4; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #ffffff17; font-size: 1.7rem; }
+  .vine-game-card small, .vine-game-card strong, .vine-game-card p, .vine-game-card b { grid-column: 2; }
+  .vine-game-card small { margin: 0; font-size: .65rem; }
+  .vine-game-card strong { font-size: 1.1rem; line-height: 1.2; }
+  .vine-game-card p { font-size: .8rem; line-height: 1.35; }
+  .vine-game-card b { margin: 4px 0 0; font-size: .78rem; }
+  .vine-games-page { padding-inline: 14px; }
+}

@@ -2389,6 +2389,7 @@ export default function VineFeed() {
 
         <div className="vine-mobile-header-actions">
           <button type="button" onClick={() => navigate("/vine/dms")} aria-label={`Messages${unreadDMs ? `, ${unreadDMs} unread` : ""}`}>💬{unreadDMs > 0 && <span className="vine-mobile-message-badge">{formatBadgeCount(unreadDMs)}</span>}</button>
+          <button type="button" className="vine-mobile-games" onClick={() => navigate("/vine/games")}>Vine Games</button>
           <details className="vine-mobile-menu">
             <summary aria-label="More options">☰</summary>
             <div className="vine-mobile-menu-panel">
@@ -2621,6 +2622,9 @@ export default function VineFeed() {
       <div className="vine-feed-main-shell">
         <aside className="vine-desktop-dm-sidebar" aria-label="Desktop chats">
           <div className="vine-desktop-dm-panel">
+            <button type="button" className="vine-desktop-games-shortcut" onClick={() => navigate("/vine/games")}>
+              <span aria-hidden="true">🎮</span><span><strong>Vine Games</strong><small>Play & see the leaderboard</small></span><span aria-hidden="true">→</span>
+            </button>
             <div className="vine-desktop-dm-head">
               <div>
                 <div className="vine-desktop-dm-kicker">Chat</div>

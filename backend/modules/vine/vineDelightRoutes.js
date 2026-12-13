@@ -28,6 +28,7 @@ export default function createVineDelightRouter({
   authOptional,
   ensureCommunitySchema,
   ensurePokeSchema,
+  ensureAdvancedSettingsSchema,
   getCommunityRole,
   isCommunityModOrOwner,
   isUserBlocked,
@@ -39,6 +40,100 @@ export default function createVineDelightRouter({
   clearVineReadCache,
 }) {
   const router = express.Router();
+  let gamesSchemaPromise;
+  const ensureGamesSchema = () => {
+    if (!gamesSchemaPromise) gamesSchemaPromise = (async () => { await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_progress (
+        user_id INT NOT NULL PRIMARY KEY,
+        word_day VARCHAR(10) NOT NULL DEFAULT '',
+        word_guesses TEXT NULL,
+        word_wins INT NOT NULL DEFAULT 0,
+        memory_level INT NOT NULL DEFAULT 1,
+        runner_best INT NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_extra_progress (
+        user_id INT NOT NULL PRIMARY KEY,
+        merge_best INT NOT NULL DEFAULT 0,
+        merge_state TEXT NULL,
+        scramble_level INT NOT NULL DEFAULT 1,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `); })().catch((error) => { gamesSchemaPromise = null; throw error; });
+    return gamesSchemaPromise;
+  };
+
+  router.get('/games/progress', authenticate, async (req, res) => {
+    try {
+      await ensureGamesSchema();
+      const [rows] = await db.query('SELECT word_day, word_guesses, word_wins, memory_level, runner_best FROM vine_game_progress WHERE user_id = ?', [Number(req.user.id)]);
+      const row = rows[0];
+      const [extraRows] = await db.query('SELECT merge_best, merge_state, scramble_level FROM vine_game_extra_progress WHERE user_id = ?', [Number(req.user.id)]);
+      const extra = extraRows[0];
+      let guesses = [];
+      let mergeState = null;
+      try { guesses = JSON.parse(row?.word_guesses || '[]'); } catch { /* Older invalid data is ignored. */ }
+      try { mergeState = JSON.parse(extra?.merge_state || 'null'); } catch { /* Invalid saved games are ignored. */ }
+      return res.json({ word_day: row?.word_day || '', word_guesses: Array.isArray(guesses) ? guesses : [], word_wins: Number(row?.word_wins || 0), memory_level: Number(row?.memory_level || 1), runner_best: Number(row?.runner_best || 0), merge_best: Number(extra?.merge_best || 0), merge_state: mergeState, scramble_level: Number(extra?.scramble_level || 1) });
+    } catch (error) { console.error('Vine games progress error:', error); return res.status(500).json({ message: 'Could not load game progress' }); }
+  });
+
+  router.get('/games/leaderboard', authenticate, async (req, res) => {
+    try {
+      await ensureGamesSchema();
+      await ensureAdvancedSettingsSchema();
+      const viewerId = Number(req.user.id);
+      const [rows] = await db.query(`
+        SELECT u.username, u.display_name, u.avatar_url,
+          GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), COALESCE(extra.merge_best, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) AS score,
+          CASE
+            WHEN COALESCE(extra.merge_best, 0) >= GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) THEN 'merge'
+            WHEN progress.runner_best >= GREATEST(progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) THEN 'runner'
+            WHEN progress.word_wins >= GREATEST(IF(progress.memory_level > 1, progress.memory_level, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) THEN 'word'
+            WHEN IF(progress.memory_level > 1, progress.memory_level, 0) >= IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0) THEN 'memory'
+            ELSE 'scramble'
+          END AS game
+        FROM vine_game_progress progress
+        LEFT JOIN vine_game_extra_progress extra ON extra.user_id = progress.user_id
+        JOIN vine_users u ON u.id = progress.user_id
+        WHERE GREATEST(progress.runner_best, progress.word_wins, IF(progress.memory_level > 1, progress.memory_level, 0), COALESCE(extra.merge_best, 0), IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)) > 0
+          AND COALESCE(u.is_private, 0) = 0
+          AND COALESCE(u.hide_from_search, 0) = 0
+          AND u.deactivated_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM vine_blocks b
+            WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
+               OR (b.blocker_id = u.id AND b.blocked_id = ?)
+          )
+        ORDER BY score DESC, u.id ASC
+        LIMIT 20
+      `, [viewerId, viewerId]);
+      return res.json({ entries: rows.map((row) => ({ username: row.username, display_name: row.display_name || row.username, avatar_url: row.avatar_url, score: Number(row.score), game: row.game })) });
+    } catch (error) { console.error('Vine games leaderboard error:', error); return res.status(500).json({ message: 'Could not load leaderboard' }); }
+  });
+
+  router.post('/games/progress', authenticate, async (req, res) => {
+    try {
+      const { game, day, guesses, won, level, score, board } = req.body || {};
+      await ensureGamesSchema();
+      const userId = Number(req.user.id);
+      await db.query('INSERT IGNORE INTO vine_game_progress (user_id) VALUES (?)', [userId]);
+      if (game === 'word') {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day)) || day !== new Date().toISOString().slice(0, 10) || !Array.isArray(guesses) || guesses.length > 6 || guesses.some((guess) => !/^[A-Z]{5}$/.test(guess))) return res.status(400).json({ message: 'Invalid word game progress' });
+        await db.query('UPDATE vine_game_progress SET word_wins = word_wins + IF(? AND (word_day <> ? OR COALESCE(word_guesses, \'\') NOT LIKE ?), 1, 0), word_day = ?, word_guesses = ? WHERE user_id = ?', [won === true && guesses.length > 0, day, `%"${guesses.at(-1) || ''}"%`, day, JSON.stringify(guesses), userId]);
+      } else if (game === 'memory' && Number.isInteger(level) && level >= 1 && level <= 1000) {
+        await db.query('UPDATE vine_game_progress SET memory_level = GREATEST(memory_level, ?) WHERE user_id = ?', [level, userId]);
+      } else if (game === 'runner' && Number.isInteger(score) && score >= 0 && score <= 1000000) {
+        await db.query('UPDATE vine_game_progress SET runner_best = GREATEST(runner_best, ?) WHERE user_id = ?', [score, userId]);
+      } else if (game === 'merge' && Number.isInteger(score) && score >= 0 && score <= 10000000 && Array.isArray(board) && board.length === 16 && board.every((value) => Number.isInteger(value) && value >= 0 && value <= 1048576 && (value === 0 || (value >= 2 && (value & (value - 1)) === 0)))) {
+        await db.query('INSERT INTO vine_game_extra_progress (user_id, merge_best, merge_state) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE merge_best = GREATEST(merge_best, VALUES(merge_best)), merge_state = VALUES(merge_state)', [userId, score, JSON.stringify({ board, score })]);
+      } else if (game === 'scramble' && Number.isInteger(level) && level >= 1 && level <= 1000) {
+        await db.query('INSERT INTO vine_game_extra_progress (user_id, scramble_level) VALUES (?, ?) ON DUPLICATE KEY UPDATE scramble_level = GREATEST(scramble_level, VALUES(scramble_level))', [userId, level]);
+      } else return res.status(400).json({ message: 'Invalid game progress' });
+      return res.json({ success: true });
+    } catch (error) { console.error('Vine games save error:', error); return res.status(500).json({ message: 'Could not save game progress' }); }
+  });
   let schemaReady = false;
   let schemaPromise = null;
 

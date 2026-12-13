@@ -70,6 +70,7 @@ const ParentsEntry = lazy(() => import("./modules/parents/pages/ParentsEntry"));
 const ParentsPortal = lazy(() => import("./modules/parents/pages/ParentsPortal"));
 const SystemStatusPage = lazy(() => import("./pages/SystemStatusPage"));
 const SpessMailComingSoon = lazy(() => import("./pages/SpessMailComingSoon"));
+const VineGamesComingSoon = lazy(() => import("./modules/vine/pages/VineGamesComingSoon"));
 
 function RouteLoadingScreen({ pathname }) {
   if (pathname.startsWith("/ark/accounts")) {
@@ -274,6 +275,7 @@ function App() {
   }
 >
   <Route path="/vine/birthday-required" element={<VineBirthdayRequired />} />
+  <Route path="/vine/games" element={<VineGamesComingSoon />} />
   <Route path="/vine/feed" element={<VineFeed />} />
   <Route path="/vine/profile/:username" element={<VineProfile />} />
   <Route path="/vine/settings" element={<VineSettings />} />

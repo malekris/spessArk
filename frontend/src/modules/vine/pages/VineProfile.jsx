@@ -4,6 +4,7 @@ import "./VineProfile.css";
 import SuspendedProfileNotice from "../components/SuspendedProfileNotice";
 import VinePostCard from "./VinePostCard";
 import ProfileDelights from "../components/ProfileDelights";
+import VineGamesProfile from "../components/VineGamesProfile";
 import { convertHeicFileToJpeg, isHeicLikeFile } from "../utils/heic";
 import { resolveProfileTheme } from "../utils/profileThemes";
 import { createClientRequestId } from "../../../utils/requestId";
@@ -2438,6 +2439,7 @@ export default function VineProfile() {
               isMe={Boolean(isMe)}
               hidden={Boolean(isBlocked || isPrivateLocked)}
             />
+            {isMe && <VineGamesProfile />}
           </>
         )}
       </div>

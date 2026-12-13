@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import createVineDelightRouter from './vineDelightRoutes.js';
+
+test('leaderboard returns each player’s highest score and filters private, hidden and blocked accounts', async (t) => {
+  const calls = [];
+  const db = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    return sql.includes('SELECT u.username') ? [[{ username: 'player', display_name: 'Player', avatar_url: null, score: 80, game: 'runner' }]] : [[]];
+  } };
+  const app = express();
+  app.use(express.json());
+  app.use(createVineDelightRouter({ db, authenticate: (req, _res, next) => { req.user = { id: 42 }; next(); }, authOptional: (_req, _res, next) => next(), ensureAdvancedSettingsSchema: async () => {} }));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const response = await fetch(`${base}/games/leaderboard`);
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).entries, [{ username: 'player', display_name: 'Player', avatar_url: null, score: 80, game: 'runner' }]);
+  const query = calls.find((call) => call.sql.includes('SELECT u.username'));
+  assert.match(query.sql, /progress\.runner_best/);
+  assert.match(query.sql, /progress\.word_wins/);
+  assert.match(query.sql, /progress\.memory_level/);
+  assert.match(query.sql, /u\.is_private/);
+  assert.match(query.sql, /u\.hide_from_search/);
+  assert.match(query.sql, /vine_blocks/);
+  assert.deepEqual(query.params, [42, 42]);
+  assert.match(query.sql, /extra\.merge_best/);
+  assert.match(query.sql, /extra\.scramble_level/);
+  const board = [2, 4, ...Array(14).fill(0)];
+  const saved = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'merge', board, score: 8 }) });
+  assert.equal(saved.status, 200);
+  const mergeQuery = calls.find((call) => call.sql.includes('INSERT INTO vine_game_extra_progress') && call.sql.includes('merge_state'));
+  assert.deepEqual(JSON.parse(mergeQuery.params[2]), { board, score: 8 });
+  const invalid = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'merge', board: [3], score: 8 }) });
+  assert.equal(invalid.status, 400);
+  const scramble = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'scramble', level: 2 }) });
+  assert.equal(scramble.status, 200);
+  assert.ok(calls.some((call) => call.sql.includes('INSERT INTO vine_game_extra_progress') && call.sql.includes('scramble_level')));
+});

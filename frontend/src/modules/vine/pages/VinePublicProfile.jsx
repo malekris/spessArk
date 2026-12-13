@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ImageCarousel from "./ImageCarousel";
 import ProfileDelights from "../components/ProfileDelights";
+import VineGamesProfile from "../components/VineGamesProfile";
 import SuspendedProfileNotice from "../components/SuspendedProfileNotice";
 import { getVineToken, isVineTokenExpired } from "../utils/vineAuth";
 import { resolveProfileTheme } from "../utils/profileThemes";
@@ -333,6 +334,7 @@ export default function VinePublicProfile() {
                     isMe={Boolean(viewerId && viewerId === Number(profile.user.id))}
                     hidden={Boolean(profile.blocked || profile.privateLocked)}
                   />
+                  {viewerId && viewerId === Number(profile.user.id) ? <VineGamesProfile /> : null}
                 </div>
               </div>
             </section>

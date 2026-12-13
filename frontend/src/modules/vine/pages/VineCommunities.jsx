@@ -348,6 +348,7 @@ export default function VineCommunities() {
   const siteVisuals = useSiteVisuals();
   const DEFAULT_AVATAR = "/default-avatar.png";
   const [communities, setCommunities] = useState([]);
+  const [mobileCommunitySearch, setMobileCommunitySearch] = useState("");
   const [showDiscoverCommunities, setShowDiscoverCommunities] = useState(() => {
     try {
       return localStorage.getItem(COMMUNITY_DISCOVERY_DRAWER_STORAGE_KEY) === "1";
@@ -3427,6 +3428,8 @@ export default function VineCommunities() {
   const communityBannerPreviewSrc = communityBannerPreviewUrl || toCommunityMediaUrl(activeCommunity?.banner_url);
   const joinedCommunities = communities.filter((community) => Number(community?.is_member) === 1);
   const discoverCommunities = communities.filter((community) => Number(community?.is_member) !== 1);
+  const communitySearchTerm = mobileCommunitySearch.trim().toLowerCase();
+  const matchesMobileCommunitySearch = (community) => !communitySearchTerm || `${community.name || ""} ${community.description || ""}`.toLowerCase().includes(communitySearchTerm);
   const communityListSections = joinedCommunities.length
     ? [
         {
@@ -3441,7 +3444,7 @@ export default function VineCommunities() {
   const shouldCollapseDiscoverCommunities = joinedCommunities.length > 0;
   const isDiscoverCommunityActive = discoverCommunities.some((community) => community?.slug === slug);
   const isDiscoverDrawerOpen =
-    !shouldCollapseDiscoverCommunities || showDiscoverCommunities || isDiscoverCommunityActive;
+    !shouldCollapseDiscoverCommunities || showDiscoverCommunities || isDiscoverCommunityActive || Boolean(communitySearchTerm);
   const discoverDrawerTitle = joinedCommunities.length ? "More communities to join" : "Communities networkwide";
   const discoverDrawerSubtitle = joinedCommunities.length
     ? "Shelved here are the other circles across Vine waiting for you."
@@ -3946,7 +3949,7 @@ export default function VineCommunities() {
   };
 
   return (
-    <div className="vine-communities-page">
+    <div className={`vine-communities-page ${slug ? "mobile-community-selected" : "mobile-community-browsing"}`}>
       <div className="communities-top">
         <button
           className="communities-back"
@@ -3956,6 +3959,7 @@ export default function VineCommunities() {
           <span className="communities-back-icon">←</span>
           <span className="communities-back-label">Feed</span>
         </button>
+        {slug && <button type="button" className="communities-mobile-browse" onClick={() => navigate("/vine/communities")}>← All communities</button>}
         <div className="communities-top-copy">
           <span className="communities-top-eyebrow">Vine Communities</span>
           <h2>{activeCommunity?.name ? activeCommunity.name : "Find your people"}</h2>
@@ -3969,6 +3973,12 @@ export default function VineCommunities() {
 
       <div className="communities-layout">
         <aside className="communities-sidebar">
+          <label className="community-mobile-search">
+            <span aria-hidden="true">⌕</span>
+            <span className="community-mobile-search-label">Search communities</span>
+            <input type="search" value={mobileCommunitySearch} onChange={(event) => setMobileCommunitySearch(event.target.value)} placeholder="Search communities" />
+          </label>
+          {communitySearchTerm && !communities.some(matchesMobileCommunitySearch) && <p className="community-mobile-no-results">No communities found. Try another search.</p>}
           {showSidebarCreateCommunity && (
             <div className="communities-create">
               <button
@@ -4024,7 +4034,7 @@ export default function VineCommunities() {
                       return (
                         <div
                           key={`${section.key}-${c.id}`}
-                          className={`community-row ${slug === c.slug ? "active" : ""} ${isJoined ? "joined" : ""}`}
+                          className={`community-row ${slug === c.slug ? "active" : ""} ${isJoined ? "joined" : ""} ${matchesMobileCommunitySearch(c) ? "" : "mobile-search-hidden"}`}
                         >
                           <button
                             className="community-link"
@@ -4153,7 +4163,7 @@ export default function VineCommunities() {
                     return (
                       <div
                         key={`discover-${c.id}`}
-                        className={`community-row ${slug === c.slug ? "active" : ""} ${isJoined ? "joined" : ""}`}
+                        className={`community-row ${slug === c.slug ? "active" : ""} ${isJoined ? "joined" : ""} ${matchesMobileCommunitySearch(c) ? "" : "mobile-search-hidden"}`}
                       >
                         <button
                           className="community-link"

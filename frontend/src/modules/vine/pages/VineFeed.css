@@ -8189,7 +8189,6 @@ body:has(.vine-news-feed) {
   .vine-nav-top .nav-right, .vine-nav-top .vine-dm-bar { display: none; }
   .vine-mobile-header-actions { display: flex; align-items: center; gap: 8px; }
   .vine-mobile-header-actions > button, .vine-mobile-menu summary { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(187,247,208,.25); border-radius: 12px; background: rgba(255,255,255,.1); color: #fff; font-size: 1.1rem; cursor: pointer; list-style: none; }
-  .vine-mobile-header-actions > .vine-mobile-profile-link { width: auto; padding: 0 10px; font-size: .76rem; font-weight: 800; }
   .vine-mobile-menu summary::-webkit-details-marker { display: none; }
   .vine-mobile-message-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 2px 4px; border-radius: 999px; background: #ef4444; color: white; font-size: .6rem; }
   .vine-mobile-menu-panel { position: absolute; top: calc(100% + 4px); right: 10px; z-index: 1; display: grid; min-width: 190px; padding: 6px; border: 1px solid #cce7d5; border-radius: 14px; background: #fff; box-shadow: 0 12px 28px rgba(2,44,34,.24); }

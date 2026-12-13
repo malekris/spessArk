@@ -9667,3 +9667,51 @@
     min-height: 42px;
   }
 }
+
+/* Mobile community browser */
+.community-mobile-search, .community-mobile-no-results, .communities-mobile-browse { display: none; }
+
+@media (max-width: 760px) {
+  .vine-communities-page { padding: 20px 12px calc(32px + env(safe-area-inset-bottom)); background: #f3f8f4; }
+  .communities-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .communities-top-copy { grid-column: 2; min-width: 0; }
+  .mobile-community-selected .communities-top { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .mobile-community-selected .communities-back { grid-column: 1; grid-row: 1; }
+  .mobile-community-selected .communities-mobile-browse { grid-column: 2 / 4; grid-row: 1; justify-self: start; }
+  .mobile-community-selected .communities-top-copy { grid-column: 1 / 3; grid-row: 2; }
+  .mobile-community-selected .communities-top-stat { grid-column: 3; grid-row: 2; }
+  .communities-top-copy p { max-width: none; }
+  .communities-top-stat { min-width: 58px; padding: 8px; }
+  .communities-layout { display: block; }
+  .communities-sidebar { position: static; max-height: none; overflow: visible; padding: 15px; border-radius: 22px; background: #fff; }
+  .community-list-shell { overflow: visible; gap: 22px; padding: 0; margin-top: 18px; }
+  .community-list-section-head strong { font-size: .9rem; letter-spacing: .04em; }
+  .community-list-section-head p { font-size: .77rem; }
+  .community-list { gap: 10px; }
+  .community-row { gap: 10px; padding: 14px; border-radius: 17px; background: #f8fcf9; box-shadow: none; }
+  .community-row:hover, .community-row.active { transform: none; }
+  .community-link { width: 100%; gap: 8px; }
+  .community-link-head { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; }
+  .community-link-avatar { width: 48px; height: 48px; border-radius: 15px; }
+  .community-link strong { font-size: .98rem; }
+  .community-link-teaser { font-size: .81rem; }
+  .community-row-footer { flex-direction: row; align-items: center; gap: 10px; padding-top: 10px; }
+  .community-row-requirement { flex: 1; min-width: 0; font-size: .75rem; }
+  .community-row-footer .community-join { width: auto; min-width: 84px; min-height: 38px; }
+  .community-mobile-search { display: flex; align-items: center; gap: 10px; padding: 0 13px; border: 1px solid #cde5d5; border-radius: 14px; background: #f4faf6; color: #087f5b; font-size: 1.5rem; }
+  .community-mobile-search:focus-within { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.13); }
+  .community-mobile-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .community-mobile-search input { width: 100%; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; background: transparent; color: #123c2b; font: inherit; font-size: 1rem; }
+  .community-mobile-no-results { display: block; margin: 14px 0 0; color: #526d5e; font-size: .88rem; }
+  .community-row.mobile-search-hidden { display: none; }
+  .mobile-community-browsing .communities-main { display: none; }
+  .mobile-community-selected .communities-sidebar { display: none; }
+  .mobile-community-selected .communities-main { padding: 10px; }
+  .communities-mobile-browse { display: inline-flex; align-items: center; padding: 9px 12px; border: 1px solid #b7dcc4; border-radius: 999px; background: #fff; color: #065f46; font-weight: 800; }
+  .theme-dark .vine-communities-page { background: #0c1b17; }
+  .theme-dark .communities-sidebar { background: #10251d; }
+  .theme-dark .community-row { background: #173129; border-color: #315348; box-shadow: none; }
+  .theme-dark .community-mobile-search { background: #0a1e16; border-color: #315348; color: #86efac; }
+  .theme-dark .community-mobile-search input, .theme-dark .community-mobile-no-results { color: #d1fae5; }
+  .theme-dark .communities-mobile-browse { background: #173e2e; border-color: #47715a; color: #d1fae5; }
+}

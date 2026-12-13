@@ -449,6 +449,8 @@ export default function VineFeed() {
   const [feedLoadingMore, setFeedLoadingMore] = useState(false);
   const [feedHasMore, setFeedHasMore] = useState(false);
   const [content, setContent] = useState("");
+  const [mobileComposerOpen, setMobileComposerOpen] = useState(false);
+  const [mobileBirthdaysOpen, setMobileBirthdaysOpen] = useState(false);
   const dailyPrompt = getDailyPrompt();
   const [images, setImages] = useState([]);
   const [previews, setPreviews] = useState([]);
@@ -2128,6 +2130,7 @@ export default function VineFeed() {
         return [newPost, ...prev];
       });
       setContent("");
+      setMobileComposerOpen(false);
       setFeeling("");
       setImages([]);
       setPreviews((prev) => {
@@ -2382,6 +2385,19 @@ export default function VineFeed() {
           {notificationBadgeCount > 0 && (
             <span className="notif-badge">{formatBadgeCount(notificationBadgeCount)}</span>
           )}
+        </div>
+
+        <div className="vine-mobile-header-actions">
+          <button type="button" onClick={() => navigate("/vine/dms")} aria-label={`Messages${unreadDMs ? `, ${unreadDMs} unread` : ""}`}>💬{unreadDMs > 0 && <span className="vine-mobile-message-badge">{formatBadgeCount(unreadDMs)}</span>}</button>
+          <details className="vine-mobile-menu">
+            <summary aria-label="More options">☰</summary>
+            <div className="vine-mobile-menu-panel">
+              <button type="button" onClick={() => setPresenceModalOpen(true)}>Active now ({activeNowUsers.length})</button>
+              <button type="button" onClick={() => navigate("/vine/suggestions")}>Discover people</button>
+              {isModerator && <button type="button" onClick={() => navigate("/vine/guardian/analytics")}>Guardian</button>}
+              <button type="button" onClick={() => { localStorage.removeItem("vine_token"); navigate("/vine/login"); }}>Logout</button>
+            </div>
+          </details>
         </div>
 
         <div className="nav-right">
@@ -2909,8 +2925,12 @@ export default function VineFeed() {
         {!isNewsTab && (
         <>
         {/* Create Post Box */}
+        <button type="button" className="vine-mobile-compose-launch" onClick={() => { setMobileComposerOpen(true); requestAnimationFrame(() => createInputRef.current?.focus()); }}>
+          <span className="vine-mobile-compose-avatar" aria-hidden="true">🌱</span>
+          <span>What's happening?</span><span aria-hidden="true">✎</span>
+        </button>
         <div
-          className={`vine-create-box ${showLiveStyledComposer ? "styled-live" : ""}`}
+          className={`vine-create-box ${mobileComposerOpen ? "mobile-composer-open" : ""} ${showLiveStyledComposer ? "styled-live" : ""}`}
           style={
             showLiveStyledComposer
               ? {
@@ -2920,6 +2940,7 @@ export default function VineFeed() {
               : undefined
           }
         >
+        <button type="button" className="vine-mobile-compose-close" onClick={() => setMobileComposerOpen(false)}>Close composer</button>
         <div className="create-format-toolbar">
           <button type="button" onClick={() => applyComposeFormat("**")} title="Bold">B</button>
           <button type="button" onClick={() => applyComposeFormat("*")} title="Italic"><em>I</em></button>
@@ -3252,7 +3273,7 @@ export default function VineFeed() {
         )}
 
         {!isNewsTab && (
-          <section className="vine-birthdays-card" aria-labelledby="vine-birthdays-title">
+          <section className={`vine-birthdays-card ${mobileBirthdaysOpen ? "mobile-birthdays-open" : ""}`} aria-labelledby="vine-birthdays-title">
             <div className="vine-birthdays-head">
               <div>
                 <div className="vine-birthdays-kicker">Upcoming birthdays</div>
@@ -3265,6 +3286,8 @@ export default function VineFeed() {
                 </div>
               )}
             </div>
+
+            <button type="button" className="vine-mobile-birthdays-toggle" aria-expanded={mobileBirthdaysOpen} onClick={() => setMobileBirthdaysOpen((open) => !open)}>{mobileBirthdaysOpen ? "Hide birthdays" : `See birthdays (${totalBirthdayCount})`}</button>
 
             {birthdaysLoading && birthdayRows.today.length === 0 && birthdayRows.upcoming.length === 0 ? (
               <div className="vine-birthdays-grid birthdays-loading" aria-hidden="true">
@@ -3626,6 +3649,14 @@ export default function VineFeed() {
           </div>
         </footer>
       </div>
+
+      <nav className="vine-mobile-bottom-nav" aria-label="Mobile navigation">
+        <button type="button" onClick={() => { switchFeedTab("for-you"); window.scrollTo({ top: 0, behavior: "smooth" }); }}><span aria-hidden="true">⌂</span>Home</button>
+        <button type="button" onClick={() => navigate("/vine/search")}><span aria-hidden="true">⌕</span>Search</button>
+        <button type="button" className="vine-mobile-create" onClick={() => { switchFeedTab("for-you"); setMobileComposerOpen(true); requestAnimationFrame(() => { createInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); createInputRef.current?.focus(); }); }}><span aria-hidden="true">+</span>Create</button>
+        <button type="button" onClick={() => navigate("/vine/communities")}><span aria-hidden="true">♧</span>Circles</button>
+        <button type="button" onClick={() => myUsername && navigate(`/vine/profile/${myUsername}`)}><span aria-hidden="true">◉</span>Profile</button>
+      </nav>
 
       <aside className="vine-right-sidebar" aria-label="Desktop side rail">
         <div className="vine-right-sidebar-panel">

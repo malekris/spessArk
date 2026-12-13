@@ -8176,3 +8176,52 @@ body:has(.vine-news-feed) {
   .vine-suspension-appeal { transition: none; }
   .vine-suspension-gate-spinner { animation-duration: 1.6s; }
 }
+
+.vine-mobile-compose-launch, .vine-mobile-compose-close,
+.vine-mobile-birthdays-toggle, .vine-mobile-bottom-nav, .vine-mobile-header-actions { display: none; }
+
+@media (max-width: 768px) {
+  .vine-feed-container { padding: 0 10px calc(92px + env(safe-area-inset-bottom)); background: #f4f8f3; }
+  .vine-content-wrapper { padding-top: calc(78px + env(safe-area-inset-top)); }
+  .vine-nav-top { background: #063e30 !important; box-shadow: 0 8px 24px rgba(2,44,34,.18); padding: calc(8px + env(safe-area-inset-top)) 14px 8px; }
+  .vine-nav-row { display: flex; overflow: visible; gap: 8px; }
+  .vine-nav-top h2 { flex: 1 1 auto; max-width: none; margin: 0; }
+  .vine-nav-top .nav-right, .vine-nav-top .vine-dm-bar { display: none; }
+  .vine-mobile-header-actions { display: flex; align-items: center; gap: 8px; }
+  .vine-mobile-header-actions > button, .vine-mobile-menu summary { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(187,247,208,.25); border-radius: 12px; background: rgba(255,255,255,.1); color: #fff; font-size: 1.1rem; cursor: pointer; list-style: none; }
+  .vine-mobile-menu summary::-webkit-details-marker { display: none; }
+  .vine-mobile-message-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 2px 4px; border-radius: 999px; background: #ef4444; color: white; font-size: .6rem; }
+  .vine-mobile-menu-panel { position: absolute; top: calc(100% + 4px); right: 10px; z-index: 1; display: grid; min-width: 190px; padding: 6px; border: 1px solid #cce7d5; border-radius: 14px; background: #fff; box-shadow: 0 12px 28px rgba(2,44,34,.24); }
+  .vine-mobile-menu-panel button { padding: 12px; border: 0; border-radius: 9px; background: transparent; color: #064e3b; text-align: left; font-weight: 750; }
+  .vine-feed-switcher { grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 16px; }
+  .vine-feed-tab { padding: 10px; text-align: center; border-radius: 12px; }
+  .vine-feed-tab-subtitle { display: none; }
+  .vine-statuses-section { padding: 14px 12px 10px; background: #fff; border-radius: 18px; }
+  .vine-statuses-heading p { display: none; }
+  .vine-statuses-section .status-add-card, .vine-statuses-section .status-user-chip,
+  .theme-dark .vine-statuses-section .status-add-card, .theme-dark .vine-statuses-section .status-user-chip {
+    flex-basis: 76px; min-width: 76px; width: 76px; border: 0; background: transparent; box-shadow: none; padding: 4px; text-align: center;
+  }
+  .vine-statuses-section .status-card-art, .vine-statuses-section .status-chip-skeleton-art { width: 60px; height: 60px; margin: auto; }
+  .vine-statuses-section .status-user-chip.unseen .status-card-art { border-color: #fff; box-shadow: 0 0 0 3px #10b981; }
+  .vine-mobile-compose-launch { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 0 0 12px; border: 1px solid #d9e9dc; border-radius: 18px; background: #fff; color: #385d4c; font: inherit; text-align: left; }
+  .vine-mobile-compose-launch > span:nth-child(2) { flex: 1; }
+  .vine-mobile-compose-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #dcfce7; }
+  .vine-create-box:not(.mobile-composer-open) { display: none; }
+  .vine-mobile-compose-close, .vine-mobile-birthdays-toggle { display: inline-flex; padding: 8px 12px; border: 1px solid #a7d8b7; border-radius: 999px; background: #ecfdf5; color: #065f46; font-weight: 800; }
+  .vine-mobile-compose-close { margin-bottom: 10px; }
+  .vine-birthdays-card:not(.mobile-birthdays-open) .vine-birthdays-grid,
+  .vine-birthdays-card:not(.mobile-birthdays-open) .vine-birthdays-empty,
+  .vine-birthdays-card:not(.mobile-birthdays-open) .vine-birthdays-toggle { display: none; }
+  .vine-birthdays-card { margin-bottom: 12px; }
+  .vine-posts-list { gap: 8px; }
+  .vine-posts-list .vine-post { border-radius: 16px; box-shadow: none; border-color: #e2ece3; padding: 16px; }
+  .vine-posts-list .vine-post:hover { transform: none; box-shadow: none; }
+  .vine-mobile-bottom-nav { position: fixed; z-index: 1001; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; align-items: end; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.97); border-top: 1px solid #dbe9de; box-shadow: 0 -8px 25px rgba(3,54,37,.08); }
+  .vine-mobile-bottom-nav button { display: grid; justify-items: center; gap: 2px; min-width: 48px; border: 0; background: transparent; color: #37614d; font-size: .65rem; font-weight: 800; }
+  .vine-mobile-bottom-nav button span { font-size: 1.4rem; line-height: 1; }
+  .vine-mobile-bottom-nav .vine-mobile-create span { display: grid; place-items: center; width: 40px; height: 40px; margin-top: -18px; border: 3px solid #fff; border-radius: 50%; background: #047857; color: white; font-size: 1.6rem; }
+  .theme-dark .vine-mobile-compose-launch, .theme-dark .vine-mobile-bottom-nav { background: #102a20; border-color: #315849; color: #e0f8e8; }
+  .theme-dark .vine-mobile-bottom-nav button { color: #d1fae5; }
+  .theme-dark .vine-mobile-compose-close, .theme-dark .vine-mobile-birthdays-toggle { background: #173e2e; color: #d1fae5; border-color: #47715a; }
+}

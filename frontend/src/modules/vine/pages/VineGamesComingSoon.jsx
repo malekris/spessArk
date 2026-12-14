@@ -52,6 +52,7 @@ export default function VineGames() {
   const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('multiplayer') === '1' ? 'multiplayer' : 'solo');
   const [progress, setProgress] = useState(null);
   const [notice, setNotice] = useState("");
+  const [recentPlayError, setRecentPlayError] = useState(false);
   const [pendingSave, setPendingSave] = useState(null);
   const [saving, setSaving] = useState(false);
   const [leaderboardRevision, setLeaderboardRevision] = useState(0);
@@ -101,7 +102,9 @@ export default function VineGames() {
     finally { setSaving(false); }
   };
   const recordGamePlay = (gameName) => {
-    void fetch(`${API}/api/vine/games/recent-plays`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ game: gameName }), keepalive: true }).catch(() => {});
+    void fetch(`${API}/api/vine/games/recent-plays`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ game: gameName }), keepalive: true })
+      .then((response) => { if (!response.ok) throw new Error('Could not record game activity'); setRecentPlayError(false); })
+      .catch(() => setRecentPlayError(true));
   };
   const day = dayKey();
   const answer = dailyWord(day);
@@ -164,7 +167,7 @@ export default function VineGames() {
         <p>Solo games and friendly challenges, all in one corner of Vine.</p>
         <details className="vine-games-level-info"><summary>How do stars work?</summary><p>Earn 2 progress points per Vine Word win; 1 per completed Memory Garden, Word Scramble, or Vine Warfare level; 1 per 10 Garden Builder points; and 1 for every 100 points in your Runner and Merge best scores. Stars unlock at 5, 15, 35, 65, and 100 progress points.</p></details>
       </div>
-      {notice && <div className="vine-games-notice" role="status">{notice} <button disabled={saving} onClick={() => pendingSave ? save(pendingSave) : load().then(() => setNotice("")).catch((error) => setNotice(error.message))}>Retry</button></div>}
+      {(notice || recentPlayError) && <div className="vine-games-notice" role="status">{notice && <div>{notice} <button disabled={saving} onClick={() => pendingSave ? save(pendingSave) : load().then(() => setNotice("")).catch((error) => setNotice(error.message))}>Retry</button></div>}{recentPlayError && <div>Couldn’t add that play to Recent players. Your game can still be played and its progress saved.</div>}</div>}
       <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} onClick={() => { setRunning(false); setGame(''); setTab('multiplayer'); }}>Multiplayer</button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button></div>
       {tab === 'recent' ? <VineRecentPlayers token={token} /> : tab === 'multiplayer' ? <VineMultiplayer token={token} /> : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-grid">
         <button className="vine-game-card word" onClick={() => { recordGamePlay('word'); setGame("word"); }}><span>🔤</span><small>DAILY WORD</small><strong>Vine Word</strong><p>Six tries. One five-letter word.</p><b>{progress.word_day === day && progress.word_guesses.length ? "Continue today’s word →" : "Play today’s word →"}</b></button>

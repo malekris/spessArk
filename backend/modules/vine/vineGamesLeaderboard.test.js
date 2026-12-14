@@ -60,7 +60,8 @@ test('leaderboard returns each player’s highest score and filters private, hid
   assert.match(recentQuery.sql, /u\.is_private/);
   assert.match(recentQuery.sql, /u\.show_last_active/);
   assert.match(recentQuery.sql, /vine_blocks/);
-  assert.deepEqual(recentQuery.params, [null, null, 42, 42]);
+  assert.match(recentQuery.sql, /u\.id = \? OR/);
+  assert.deepEqual(recentQuery.params, [null, null, 42, 42, 42]);
   const play = await fetch(`${base}/games/recent-plays`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'runner' }) });
   assert.equal(play.status, 201);
   assert.ok(calls.some((call) => call.sql.includes('INSERT INTO vine_game_plays') && call.params[0] === 42 && call.params[1] === 'runner'));

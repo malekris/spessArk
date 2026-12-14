@@ -120,14 +120,15 @@ export default function createVineDelightRouter({
       const before = req.query.before === undefined ? null : Number(req.query.before);
       if (before !== null && (!Number.isSafeInteger(before) || before <= 0)) return res.status(400).json({ message: 'Invalid page cursor' });
       const [rows] = await db.query(`
-        SELECT plays.id, plays.game, plays.played_at, u.username, u.display_name, u.avatar_url
+        SELECT plays.id, plays.game, plays.played_at, u.username, u.display_name, u.avatar_url,
+          (COALESCE(u.is_private, 0) <> 0 OR COALESCE(u.hide_from_search, 0) <> 0 OR COALESCE(u.show_last_active, 1) = 0) AS only_you
         FROM vine_game_plays plays JOIN vine_users u ON u.id = plays.user_id
         WHERE (? IS NULL OR plays.id < ?)
-          AND COALESCE(u.is_private, 0) = 0 AND COALESCE(u.hide_from_search, 0) = 0
-          AND COALESCE(u.show_last_active, 1) = 1 AND u.deactivated_at IS NULL
+          AND (u.id = ? OR (COALESCE(u.is_private, 0) = 0 AND COALESCE(u.hide_from_search, 0) = 0 AND COALESCE(u.show_last_active, 1) = 1))
+          AND u.deactivated_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM vine_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
         ORDER BY plays.id DESC LIMIT 21
-      `, [before, before, viewerId, viewerId]);
+      `, [before, before, viewerId, viewerId, viewerId]);
       const page = rows.slice(0, 20);
       return res.json({ entries: page, nextCursor: rows.length > 20 ? page.at(-1).id : null });
     } catch (error) { console.error('Vine recent game plays error:', error); return res.status(500).json({ message: 'Could not load recent players' }); }

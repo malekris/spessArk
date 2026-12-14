@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { warfareConfig, warfareShotHeight, startWarfare, stepWarfare } from './warfareLogic.js';
+import { warfareConfig, warfareShotHeight, startWarfare, stepWarfare, WARFARE_MAX_LEVEL } from './warfareLogic.js';
 
-test('wanted stars, speed and damage progress through ten stages', () => {
+test('wanted stars and intensity progress through fifty stages', () => {
   assert.equal(warfareConfig(1).shots, 5);
   assert.equal(warfareConfig(1).wanted, 1);
   assert.equal(warfareConfig(2).wanted, 1);
@@ -10,6 +10,29 @@ test('wanted stars, speed and damage progress through ten stages', () => {
   assert.ok(warfareConfig(2).speed > warfareConfig(1).speed);
   assert.ok(warfareConfig(3).damage > warfareConfig(1).damage);
   assert.equal(warfareConfig(10).wanted, 5);
+  assert.equal(WARFARE_MAX_LEVEL, 50);
+  for (const level of [11, 20, 30, 40, 50]) {
+    const previous = warfareConfig(level - 1), current = warfareConfig(level);
+    assert.ok(current.speed > previous.speed);
+    assert.ok(current.interval < previous.interval);
+    assert.ok(current.shots >= previous.shots);
+    assert.ok(current.damage >= previous.damage);
+  }
+  assert.equal(startWarfare(11).level, 11);
+  assert.equal(startWarfare(100).level, 50);
+});
+
+test('advanced waves remain dodgeable at phone and desktop widths', () => {
+  for (const level of [11, 25, 50]) for (const width of [320, 700]) {
+    let state = startWarfare(level);
+    for (let elapsed = 0; elapsed < 60 && state.status === 'playing'; elapsed += .01) {
+      const bullet = state.bullets[0];
+      const time = bullet ? ((bullet.x - state.x) * width / 100 - 10) / (warfareConfig(level).speed * width / 100) : Infinity;
+      state = stepWarfare(state, { jump: bullet?.height === 23 && time < .2 && time > -.1 && state.jumpY === 0, duck: bullet?.height === 58 && time < .3 }, .01, width);
+    }
+    assert.equal(state.status, 'won', `level ${level}, width ${width}`);
+    assert.equal(state.health, 100);
+  }
 });
 test('low shots hit standing players and can be jumped, high shots can be ducked', () => {
   const incoming = { ...startWarfare(3), shotTimer: 10, bullets: [{ id: 0, x: 20, height: 23 }] };

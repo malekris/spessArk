@@ -33,6 +33,7 @@
 .vine-game-card.merge { background: linear-gradient(145deg, #27694b, #154b39); }
 .vine-game-card.scramble { background: linear-gradient(145deg, #574d80, #304e52); }
 .vine-game-card.warfare { background: linear-gradient(145deg, #415d44, #183d32); }
+.vine-game-card.garden { background: linear-gradient(145deg, #467a48, #20543d); }.vine-game-card.slice { background: linear-gradient(145deg, #a44c56, #663943); }.vine-game-card.stack { background: linear-gradient(145deg, #8e6540, #5d4334); }.vine-game-card.hoops { background: linear-gradient(145deg, #aa6939, #69432b); }.vine-game-card.blocks { background: linear-gradient(145deg, #376c70, #254a50); }
 .vine-game-card > span { font-size: 2.4rem; }
 .vine-game-card small { margin-top: 8px; color: #bef264; letter-spacing: .14em; font-weight: 900; }
 .vine-game-card strong { font-size: 1.45rem; }
@@ -97,3 +98,37 @@
   .vine-games-page { padding-inline: 14px; }
 }
 .vine-games-tabs { display: flex; gap: 8px; margin: 24px 0; padding: 5px; width: fit-content; max-width: 100%; border: 1px solid #ffffff30; border-radius: 999px; background: #042f24; }.vine-games-tabs button { min-height: 42px; padding: 9px 18px; border: 0; border-radius: 999px; background: transparent; color: #d1fae5; font: inherit; font-weight: 800; cursor: pointer; }.vine-games-tabs button[aria-selected="true"] { background: #bef264; color: #153c24; }
+@media (max-width: 480px) { .vine-games-tabs { width: 100%; gap: 2px; }.vine-games-tabs button { flex: 1; min-width: 0; padding: 8px 5px; font-size: .76rem; white-space: nowrap; } }
+
+/* The desktop arcade puts the game library and scores in the same view. */
+@media (min-width: 701px) {
+  .vine-games-home .vine-games-intro { padding: 0 0 8px; margin-top: -24px; }
+  .vine-games-home .vine-games-intro h1 { margin: 7px 0 8px; font-size: clamp(2.25rem, 3.5vw, 3.15rem); line-height: 1.05; }
+  .vine-games-home .vine-games-intro h1 br { display: none; }
+  .vine-games-home .vine-games-intro p { margin: 0 0 8px; font-size: .9rem; }
+  .vine-games-home .vine-games-tabs { margin: 12px 0 16px; }
+  .vine-games-home .vine-game-card { min-height: 0; padding: 16px; gap: 5px; border-radius: 18px; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .vine-games-home .vine-game-card:hover { transform: translateY(-3px); border-color: #c3f5c799; box-shadow: 0 10px 22px #00190e55; }
+  .vine-games-home .vine-game-card:focus-visible { outline: 3px solid #bef264; outline-offset: 3px; }
+  .vine-games-home .vine-game-card > span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: #ffffff18; font-size: 1.65rem; }
+  .vine-games-home .vine-game-card small { margin-top: 4px; font-size: .62rem; letter-spacing: .1em; }
+  .vine-games-home .vine-game-card strong { font-size: 1.12rem; line-height: 1.2; }
+  .vine-games-home .vine-game-card p { font-size: .77rem; line-height: 1.35; }
+  .vine-games-home .vine-game-card b { margin-top: auto; padding-top: 7px; font-size: .75rem; }
+  .vine-games-home .vine-games-grid { gap: 10px; align-content: start; }
+}
+@media (min-width: 1000px) {
+  .vine-games-home { display: grid; grid-template-columns: minmax(0, 1fr) 285px; grid-template-areas: 'intro intro' 'notice notice' 'tabs tabs' 'games board'; column-gap: 20px; align-items: start; }
+  .vine-games-home .vine-games-intro { grid-area: intro; }
+  .vine-games-home .vine-games-notice { grid-area: notice; }
+  .vine-games-home .vine-games-tabs { grid-area: tabs; }
+  .vine-games-home .vine-games-grid, .vine-games-home .vine-games-loading { grid-area: games; }
+  .vine-games-home .vine-games-leaderboard { grid-area: board; width: 100%; max-height: 425px; overflow-y: auto; margin: 0; padding: 17px; border-radius: 18px; }
+  .vine-games-home .vine-leaderboard-heading h2 { font-size: 1.2rem; }
+  .vine-games-home .vine-leaderboard-heading p { font-size: .74rem; line-height: 1.4; }
+  .vine-games-home .vine-leaderboard-list li { gap: 7px; padding: 9px 0; }
+  .vine-games-home .vine-leaderboard-avatar { width: 34px; height: 34px; }
+  .vine-games-home .vine-leaderboard-player strong { font-size: .8rem; }
+  .vine-games-home .vine-leaderboard-score small { max-width: 78px; }
+}
+@media (prefers-reduced-motion: reduce) { .vine-games-home .vine-game-card { transition: none; } }

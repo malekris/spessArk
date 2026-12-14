@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import './VineFeedGamesLeaderboard.css';
 
 const API = import.meta.env.VITE_API_BASE || 'http://localhost:5001';
-const GAMES = { word: 'Vine Word · wins', memory: 'Memory Garden · level', runner: 'Vine Runner · points', merge: 'Vine Merge · points', scramble: 'Word Scramble · level', warfare: 'Vine Warfare · levels' };
+const GAMES = { word: 'Vine Word · wins', memory: 'Memory Garden · level', runner: 'Vine Runner · points', merge: 'Vine Merge · points', scramble: 'Word Scramble · level', warfare: 'Vine Warfare · levels', garden: 'Garden Builder · points', slice: 'Fruit Slice · points', stack: 'Vine Stack · floors', hoops: 'Vine Hoops · points', blocks: 'Vine Blocks · points' };
 
 export default function VineFeedGamesLeaderboard({ token }) {
   const [entries, setEntries] = useState([]);

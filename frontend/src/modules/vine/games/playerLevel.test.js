@@ -9,6 +9,8 @@ test('player starts at one star and earns points across all games', () => {
   assert.equal(level.level, 3);
   assert.equal(level.remaining, 20);
   assert.equal(getPlayerLevel({ warfare_cleared: 5 }).points, 5);
+  assert.equal(getPlayerLevel({ warfare_cleared: 50 }).points, 50);
+  assert.equal(getPlayerLevel({ arcade: { garden: { best: 30 } } }).points, 3);
 });
 
 test('player progress is capped at six stars and ignores invalid values', () => {

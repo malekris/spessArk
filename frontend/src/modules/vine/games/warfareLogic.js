@@ -1,9 +1,10 @@
-export const WARFARE_MAX_LEVEL = 10;
+export const WARFARE_MAX_LEVEL = 50;
 const FRUIT_RESPAWN_SECONDS = 8;
 
 export function warfareConfig(level) {
   const stage = Math.min(WARFARE_MAX_LEVEL, Math.max(1, Math.floor(Number(level) || 1)));
-  return { level: stage, wanted: Math.min(5, Math.ceil(stage / 2)), shots: 5 + Math.floor((stage - 1) / 2), speed: 22 + (stage - 1) * 4, damage: stage < 3 ? 8 : 8 + stage * 2, interval: Math.max(.65, 1.8 - (stage - 1) * .1) };
+  const advanced = Math.max(0, stage - 10);
+  return { level: stage, wanted: Math.min(5, Math.ceil(stage / 2)), shots: 5 + Math.floor((stage - 1) / 2), speed: 22 + Math.min(stage - 1, 9) * 4 + advanced * .6, damage: stage < 3 ? 8 : stage <= 10 ? 8 + stage * 2 : Math.round(28 + advanced * .4), interval: stage <= 10 ? 1.8 - (stage - 1) * .1 : .9 - advanced * .003 };
 }
 
 export function warfareShotHeight(level, shotIndex) {
@@ -22,7 +23,7 @@ export function stepWarfare(state, controls, elapsed, playfieldWidth = 360) {
   const next = { ...state, bullets: state.bullets.map((bullet) => ({ ...bullet })) };
   const width = Math.max(1, playfieldWidth || 360);
   // Keep enough distance from the firing point to react, even on the fastest level.
-  const rightLimit = Math.max(51, Math.min(76, 91 - config.speed * .45 - 18 / width * 100));
+  const rightLimit = Math.max(40, Math.min(76, 91 - config.speed * .45 - 18 / width * 100));
   next.x = Math.min(rightLimit, Math.max(5, state.x + ((controls.right ? 1 : 0) - (controls.left ? 1 : 0)) * 28 * dt));
   next.ducking = Boolean(controls.duck && state.jumpY === 0);
   if (controls.jump && state.jumpY === 0 && state.jumpVelocity === 0 && !next.ducking) next.jumpVelocity = 300;

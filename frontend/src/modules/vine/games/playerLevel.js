@@ -11,7 +11,8 @@ export function getPlayerLevel(progress = {}) {
     + Math.floor(wholeNumber(progress.runner_best) / 100)
     + Math.floor(wholeNumber(progress.merge_best) / 100)
     + Math.max(0, wholeNumber(progress.scramble_level) - 1)
-    + Math.min(10, wholeNumber(progress.warfare_cleared));
+    + Math.min(50, wholeNumber(progress.warfare_cleared))
+    + Math.floor(wholeNumber(progress.arcade?.garden?.best) / 10);
   let level = 1;
   while (level < STAR_THRESHOLDS.length && points >= STAR_THRESHOLDS[level]) level += 1;
   const currentThreshold = STAR_THRESHOLDS[level - 1];

@@ -86,7 +86,7 @@ export default function VineWarfare({ progress, save, saving, pendingSave }) {
   });
 
   return <div className="vine-warfare">
-    <div className="warfare-title"><div><span className="warfare-kicker">DODGE · SURVIVE · GROW</span><h2>Vine Warfare 🎯</h2></div><div className="warfare-heading-actions"><button type="button" className="warfare-sound" onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute game sounds' : 'Enable game sounds'}>{soundOn ? '🔊 Sound on' : '🔇 Muted'}</button><span className="warfare-level-tag">LEVEL {scene.level} / 10</span></div></div>
+    <div className="warfare-title"><div><span className="warfare-kicker">DODGE · SURVIVE · GROW</span><h2>Vine Warfare 🎯</h2></div><div className="warfare-heading-actions"><button type="button" className="warfare-sound" onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Mute game sounds' : 'Enable game sounds'}>{soundOn ? '🔊 Sound on' : '🔇 Muted'}</button><span className="warfare-level-tag">LEVEL {scene.level} / {WARFARE_MAX_LEVEL}</span></div></div>
     <p>Jump over low shots, hold duck for high shots, and move to collect fruit for health.</p>
     <div className="warfare-hud">
       <div className="warfare-health"><div><span>HEALTH</span><strong>{scene.health}%</strong></div><div className="warfare-health-track" role="progressbar" aria-label="Health" aria-valuemin={0} aria-valuemax={100} aria-valuenow={scene.health}><span style={{ width: `${scene.health}%` }} /></div></div>

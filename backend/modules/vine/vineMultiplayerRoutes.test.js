@@ -7,7 +7,7 @@ test('two players can invite, accept and play with server-checked turns', async 
   let match = null;
   const notifications = [];
   const db = { query: async (sql, args = []) => {
-    if (sql.includes('CREATE TABLE') || sql.includes('INSERT INTO vine_multiplayer_presence')) return [[]];
+    if (sql.includes('CREATE TABLE') || sql.includes('INSERT INTO vine_multiplayer_presence') || sql.includes('INSERT IGNORE INTO vine_game_plays')) return [[]];
     if (sql.includes('SELECT u.id FROM vine_multiplayer_presence')) return [[{ id: 2 }]];
     if (sql.includes('SELECT id FROM vine_multiplayer_matches')) return [[]];
     if (sql.includes('INSERT INTO vine_multiplayer_matches')) { match = { id: 1, player1: args[0], player2: args[1], game: args[2], status: 'pending', state_json: null, version: 0, player1_name: 'One', player2_name: 'Two' }; return [{ affectedRows: 1, insertId: 1 }]; }

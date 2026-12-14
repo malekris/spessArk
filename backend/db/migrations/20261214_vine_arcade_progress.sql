@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS vine_game_arcade_progress (
+  user_id INT NOT NULL,
+  game VARCHAR(20) NOT NULL,
+  best_score INT NOT NULL DEFAULT 0,
+  game_state TEXT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, game)
+);

@@ -7,6 +7,7 @@ export default function createVineMultiplayerRouter({ db, authenticate, notifyUs
   const ensure = () => schema ||= (async () => {
     await db.query(`CREATE TABLE IF NOT EXISTS vine_multiplayer_presence (user_id INT PRIMARY KEY, seen_at DATETIME NOT NULL, INDEX (seen_at))`);
     await db.query(`CREATE TABLE IF NOT EXISTS vine_multiplayer_matches (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, player1 INT NOT NULL, player2 INT NOT NULL, game VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL, state_json TEXT NULL, version INT NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX (player1, status), INDEX (player2, status))`);
+    await db.query(`CREATE TABLE IF NOT EXISTS vine_game_plays (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, game VARCHAR(30) NOT NULL, session_key VARCHAR(64) NULL, played_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY vine_game_play_session (user_id, session_key), INDEX vine_game_plays_recent (id))`);
   })().catch((error) => { schema = null; throw error; });
   const run = (fn) => async (req, res) => { try { await ensure(); await fn(req, res); } catch (error) { console.error('Vine multiplayer error:', error); res.status(500).json({ message: 'Could not reach multiplayer. Please try again.' }); } };
   const format = (row, user) => ({ id: row.id, player1: row.player1, player2: row.player2, player1_name: row.player1_name, player2_name: row.player2_name, game: row.game, status: row.status, state: row.state_json ? publicMatch(JSON.parse(row.state_json), user) : null });
@@ -42,6 +43,7 @@ export default function createVineMultiplayerRouter({ db, authenticate, notifyUs
     else return res.status(409).json({ message: 'That action is no longer available.' });
     const [result] = await db.query('UPDATE vine_multiplayer_matches SET status=?, state_json=?, version=version+1 WHERE id=? AND version=?', [status, state ? JSON.stringify(state) : null, matchId, row.version]);
     if (!result.affectedRows) return res.status(409).json({ message: 'Match changed. Please try again.' });
+    if (action === 'play') await db.query('INSERT IGNORE INTO vine_game_plays (user_id, game, session_key) VALUES (?, ?, ?)', [id, `multi-${row.game}`, `match:${matchId}`]).catch((error) => console.error('Multiplayer activity recording error:', error));
     if (notifyUser && row.game === 'archery' && state?.rulesVersion === 2 && state.status === 'playing' && state.turn !== id && (action === 'accept' || action === 'play')) await notifyUser({ userId: state.turn, actorId: id, type: 'game_turn', meta: { match_id: matchId } }).catch((error) => console.error('Archery turn notification error:', error));
     if (notifyUser && row.game === 'archery' && state?.rulesVersion === 2 && state.status === 'finished' && action === 'play') await notifyUser({ userId: state.players.find((player) => player !== id), actorId: id, type: 'game_finished', meta: { match_id: matchId } }).catch((error) => console.error('Archery result notification error:', error));
     res.json({ match: format({ ...row, status, state_json: state ? JSON.stringify(state) : null }, id) });

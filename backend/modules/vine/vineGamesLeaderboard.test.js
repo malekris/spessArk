@@ -7,6 +7,8 @@ test('leaderboard returns each player’s highest score and filters private, hid
   const calls = [];
   const db = { query: async (sql, params) => {
     calls.push({ sql, params });
+    if (sql.includes('SELECT plays.id')) return [Array.from({ length: 21 }, (_, index) => ({ id: 30 - index, game: 'runner', username: 'player', display_name: 'Player', avatar_url: null, played_at: '2026-12-14T12:00:00Z' }))];
+    if (sql.includes('SELECT game, best_score, game_state')) return [[{ game: 'garden', best_score: 30, game_state: JSON.stringify({ plots: Array(9).fill(1), points: 30, style: 1 }) }]];
     return sql.includes('SELECT u.username') ? [[{ username: 'player', display_name: 'Player', avatar_url: null, score: 80, game: 'runner' }]] : [[]];
   } };
   const app = express();
@@ -30,6 +32,7 @@ test('leaderboard returns each player’s highest score and filters private, hid
   assert.match(query.sql, /extra\.merge_best/);
   assert.match(query.sql, /extra\.scramble_level/);
   assert.match(query.sql, /warfare\.levels_cleared/);
+  for (const game of ['garden', 'slice', 'stack', 'hoops', 'blocks']) assert.match(query.sql, new RegExp(`arcade\\.${game}`));
   const board = [2, 4, ...Array(14).fill(0)];
   const saved = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'merge', board, score: 8 }) });
   assert.equal(saved.status, 200);
@@ -45,6 +48,37 @@ test('leaderboard returns each player’s highest score and filters private, hid
   const warfareQuery = calls.find((call) => call.sql.includes('INSERT INTO vine_game_warfare_progress'));
   assert.deepEqual(warfareQuery.params, [42, 3]);
   assert.match(warfareQuery.sql, /GREATEST/);
-  const invalidWarfare = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'warfare', level: 11 }) });
+  const advancedWarfare = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'warfare', level: 50 }) });
+  assert.equal(advancedWarfare.status, 200);
+  const invalidWarfare = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'warfare', level: 51 }) });
   assert.equal(invalidWarfare.status, 400);
+  const recent = await fetch(`${base}/games/recent-plays`);
+  const recentData = await recent.json();
+  assert.equal(recentData.entries.length, 20);
+  assert.equal(recentData.nextCursor, 11);
+  const recentQuery = calls.find((call) => call.sql.includes('SELECT plays.id'));
+  assert.match(recentQuery.sql, /u\.is_private/);
+  assert.match(recentQuery.sql, /u\.show_last_active/);
+  assert.match(recentQuery.sql, /vine_blocks/);
+  assert.deepEqual(recentQuery.params, [null, null, 42, 42]);
+  const play = await fetch(`${base}/games/recent-plays`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'runner' }) });
+  assert.equal(play.status, 201);
+  assert.ok(calls.some((call) => call.sql.includes('INSERT INTO vine_game_plays') && call.params[0] === 42 && call.params[1] === 'runner'));
+  const invalidPlay = await fetch(`${base}/games/recent-plays`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'unknown' }) });
+  assert.equal(invalidPlay.status, 400);
+  for (const game of ['slice', 'stack', 'hoops', 'blocks']) {
+    const result = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, score: 30 }) });
+    assert.equal(result.status, 200);
+    assert.ok(calls.some((call) => call.sql.includes('INSERT INTO vine_game_arcade_progress') && call.params[1] === game && call.params[2] === 30));
+  }
+  const garden = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'garden', score: 30, garden: Array(9).fill(1), garden_style: 1 }) });
+  assert.equal(garden.status, 200);
+  const progressResponse = await fetch(`${base}/games/progress`);
+  const savedProgress = await progressResponse.json();
+  assert.equal(savedProgress.arcade.garden.best, 30);
+  assert.equal(savedProgress.arcade.garden.state.style, 1);
+  const gardenQuery = calls.find((call) => call.sql.includes('INSERT INTO vine_game_arcade_progress') && call.params[1] === 'garden');
+  assert.deepEqual(JSON.parse(gardenQuery.params[3]), { plots: Array(9).fill(1), points: 30, style: 1 });
+  const invalidGarden = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'garden', score: 10, garden: Array(9).fill(1), garden_style: 3 }) });
+  assert.equal(invalidGarden.status, 400);
 });

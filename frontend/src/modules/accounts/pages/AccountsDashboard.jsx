@@ -71,6 +71,17 @@ const formatSavedAt = (value) => {
     minute: "2-digit",
   });
 };
+const formatPaymentDate = (value) => {
+  if (!value) return "";
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00+03:00`);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Africa/Kampala",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
 
 export default function AccountsDashboard() {
   const navigate = useNavigate();
@@ -124,7 +135,9 @@ export default function AccountsDashboard() {
   const [feeChangeDetails, setFeeChangeDetails] = useState(null);
   const [theme, setTheme] = useState(getInitialAccountsTheme);
   const [notice, setNotice] = useState({ type: "", text: "" });
-  const accountsReadOnly = Boolean(calendarPeriod?.is_read_only);
+  const calendarPeriodClosed = Boolean(calendarPeriod?.is_read_only);
+  const ownerClosedPeriodOverride = calendarPeriodClosed && isOwner;
+  const accountsReadOnly = calendarPeriodClosed && !isOwner;
 
   useEffect(() => {
     document.title = "SPESS Accounts";
@@ -176,7 +189,7 @@ export default function AccountsDashboard() {
         if (announcePeriodChange) {
           setNotice({
             type: "info",
-            text: `The school calendar moved to ${nextPeriod.term} ${nextPeriod.year}. A new Accounts ledger is now open.`,
+            text: `The school calendar moved to ${nextPeriod.term} ${nextPeriod.year}. Quick Entry has reset for new payments; only unpaid balances were carried forward.`,
           });
         }
       }
@@ -228,6 +241,7 @@ export default function AccountsDashboard() {
           residence_type: row.residence_type || "Day",
           amount_paid: amountPaid,
           original_amount_paid: amountPaid,
+          pending_payment_date: "",
           row_version: Number(row.row_version || 1),
         };
       }));
@@ -344,6 +358,7 @@ export default function AccountsDashboard() {
             learner_id: row.id,
             residence_type: row.residence_type,
             amount_paid: row.amount_paid,
+            payment_date: row.pending_payment_date || null,
             row_version: row.row_version,
           })),
           correction_reason: correctionReason,
@@ -369,6 +384,7 @@ export default function AccountsDashboard() {
             residence_type: latest.residence_type || row.residence_type,
             amount_paid: latestAmount,
             original_amount_paid: latestAmount,
+            pending_payment_date: "",
             row_version: Number(latest.row_version || row.row_version || 1),
           };
         }));
@@ -568,17 +584,19 @@ export default function AccountsDashboard() {
 
             {notice.text ? <div className={`accounts-notice is-${notice.type}`} role="status">{notice.text}</div> : null}
 
-            {accountsReadOnly ? (
-              <div className="accounts-closed-period-notice" role="status">
-                <strong>{filters.term} {filters.year} is closed</strong>
-                <span>This ledger is read-only. Payments, residence sections and fee settings can still be reviewed.</span>
+            {calendarPeriodClosed ? (
+              <div className={`accounts-closed-period-notice ${ownerClosedPeriodOverride ? "is-owner-override" : ""}`} role="status">
+                <strong>{filters.term} {filters.year} is closed{ownerClosedPeriodOverride ? " · Owner override active" : ""}</strong>
+                <span>{ownerClosedPeriodOverride
+                  ? "You can edit fee settings and post or correct payments. Every closed-period change remains recorded in the audit log."
+                  : "This ledger is read-only. Payments, residence sections and fee settings can still be reviewed."}</span>
               </div>
             ) : null}
 
             <section className={`accounts-fee-panel ${isOwner && !accountsReadOnly ? "" : "is-read-only"}`}>
               <div className="accounts-section-heading">
                 <div><span>{isOwner ? "Stream Setup" : "Owner Fee Setup"}</span><h2>{filters.classLevel} {filters.stream}</h2></div>
-                <span className={`accounts-state-pill ${feeConfigured ? "is-ready" : ""}`}>{accountsReadOnly ? "Read only" : feeConfigured ? "Configured" : "Setup required"}</span>
+                <span className={`accounts-state-pill ${feeConfigured || ownerClosedPeriodOverride ? "is-ready" : ""}`}>{accountsReadOnly ? "Read only" : ownerClosedPeriodOverride ? "Owner override" : feeConfigured ? "Configured" : "Setup required"}</span>
               </div>
               {isOwner ? (
                 <div className="accounts-fee-grid">
@@ -683,6 +701,11 @@ export default function AccountsDashboard() {
                           <div className="accounts-payment-total">
                             <span>Paid This Term</span>
                             <strong>{!hasPaymentEntry ? "Not recorded" : isNotPaid ? "Not Paid" : formatMoney(paid)}</strong>
+                            {row.pending_payment_date ? (
+                              <small className="accounts-payment-date is-pending">Payment date: {formatPaymentDate(row.pending_payment_date)}</small>
+                            ) : row.last_payment_date ? (
+                              <small className="accounts-payment-date">Last payment: {formatPaymentDate(row.last_payment_date)}</small>
+                            ) : null}
                           </div>
                           <div className="accounts-payment-actions" role="group" aria-label={`${row.learner_name} payment actions`}>
                             <button
@@ -695,7 +718,7 @@ export default function AccountsDashboard() {
                               type="button"
                               disabled={accountsReadOnly || bursarCannotClear}
                               className={isNotPaid ? "is-active is-not-paid" : ""}
-                              onClick={() => updateRow(row.id, { amount_paid: "0" })}
+                              onClick={() => updateRow(row.id, { amount_paid: "0", pending_payment_date: "" })}
                             >Not Paid</button>
                           </div>
                           {isOwner ? (
@@ -817,12 +840,15 @@ export default function AccountsDashboard() {
           currentPaid={paymentEntry.currentPaid}
           totalDue={paymentEntry.totalDue}
           onClose={() => setPaymentEntry(null)}
-          onApply={(nextTotal) => {
-            updateRow(paymentEntry.learner.id, { amount_paid: nextTotal });
+          onApply={(nextTotal, paymentDate) => {
+            updateRow(paymentEntry.learner.id, {
+              amount_paid: nextTotal,
+              pending_payment_date: paymentDate,
+            });
             setPaymentEntry(null);
             setNotice({
               type: "info",
-              text: `${paymentEntry.learner.learner_name}'s installment is ready. Use Save Accounts to post it.`,
+              text: `${paymentEntry.learner.learner_name}'s installment dated ${formatPaymentDate(paymentDate)} is ready. Use Save Accounts to post it.`,
             });
           }}
         />

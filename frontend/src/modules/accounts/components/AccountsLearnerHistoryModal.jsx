@@ -172,6 +172,7 @@ export default function AccountsLearnerHistoryModal({ learner, onClose }) {
                         <div><span>Balance</span><strong>{balance === 0 ? "Nil" : formatMoney(balance)}</strong></div>
                       </div>
                       <footer>
+                        {entry.last_payment_date ? <span>Last payment <strong>{formatDate(entry.last_payment_date)}</strong></span> : null}
                         <span>Saved by <strong>{entry.saved_by || "Accounts Office"}</strong></span>
                         <span>Added {formatTimestamp(entry.added_at)}</span>
                         {entry.updated_at && entry.updated_at !== entry.added_at ? (

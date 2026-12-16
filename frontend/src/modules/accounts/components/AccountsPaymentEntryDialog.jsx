@@ -7,6 +7,20 @@ const money = new Intl.NumberFormat("en-UG", {
   maximumFractionDigits: 0,
 });
 
+const getKampalaDateInputValue = () => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Kampala",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date())
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
 export default function AccountsPaymentEntryDialog({
   learner,
   currentPaid,
@@ -16,6 +30,8 @@ export default function AccountsPaymentEntryDialog({
 }) {
   const inputRef = useRef(null);
   const [installment, setInstallment] = useState("");
+  const [paymentDate, setPaymentDate] = useState(getKampalaDateInputValue);
+  const today = getKampalaDateInputValue();
   const amount = Number(installment || 0);
   const nextTotal = Number(currentPaid || 0) + amount;
   const remaining = Math.max(0, Number(totalDue || 0) - nextTotal);
@@ -35,8 +51,8 @@ export default function AccountsPaymentEntryDialog({
 
   const submit = (event) => {
     event.preventDefault();
-    if (amount <= 0 || overpayment > 0) return;
-    onApply(String(nextTotal));
+    if (amount <= 0 || overpayment > 0 || !paymentDate || paymentDate > today) return;
+    onApply(String(nextTotal), paymentDate);
   };
 
   return (
@@ -73,17 +89,29 @@ export default function AccountsPaymentEntryDialog({
           </div>
         </label>
 
+        <label className="accounts-action-field">
+          <span>Payment date</span>
+          <input
+            type="date"
+            required
+            max={today}
+            value={paymentDate}
+            onChange={(event) => setPaymentDate(event.target.value)}
+          />
+          <small>Date the money was received. SPESS Accounts records the posting time separately.</small>
+        </label>
+
         <div className={`accounts-action-result ${overpayment > 0 ? "is-error" : ""}`}>
           <div><span>New term total</span><strong>{money.format(nextTotal)}</strong></div>
           <div><span>{overpayment > 0 ? "Above amount due" : "Balance after payment"}</span><strong>{money.format(overpayment || remaining)}</strong></div>
         </div>
 
         {overpayment > 0 ? <p className="accounts-action-warning">This installment is higher than the learner&apos;s remaining balance.</p> : null}
-        <p className="accounts-action-note">The installment is added to the current term total. Save Accounts afterward to post it to the ledger.</p>
+        <p className="accounts-action-note">The installment and its payment date are added to the current term ledger. Save Accounts afterward to post them.</p>
 
         <footer>
           <button type="button" className="accounts-action-cancel" onClick={onClose}>Cancel</button>
-          <button type="submit" className="accounts-action-confirm" disabled={amount <= 0 || overpayment > 0}>Add Payment</button>
+          <button type="submit" className="accounts-action-confirm" disabled={amount <= 0 || overpayment > 0 || !paymentDate || paymentDate > today}>Add Payment</button>
         </footer>
       </form>
     </div>

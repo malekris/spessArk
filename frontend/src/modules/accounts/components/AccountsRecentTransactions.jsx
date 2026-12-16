@@ -21,6 +21,17 @@ const formatTimestamp = (value) => {
     minute: "2-digit",
   });
 };
+const formatPaymentDate = (value) => {
+  if (!value) return "Date unavailable";
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00+03:00`);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Africa/Kampala",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
 
 const describeTransaction = (transaction) => {
   const change = Number(transaction.amount_change || 0);
@@ -37,6 +48,11 @@ const describeTransaction = (transaction) => {
       return { label: `+${formatMoney(change)} added`, tone: "positive" };
   }
 };
+const transactionDateLabel = (transaction) => (
+  ["payment_added", "initial_record"].includes(transaction.transaction_type)
+    ? "Payment date"
+    : "Effective date"
+);
 
 export default function AccountsRecentTransactions({ term, year, refreshKey = 0 }) {
   const [transactions, setTransactions] = useState([]);
@@ -95,7 +111,7 @@ export default function AccountsRecentTransactions({ term, year, refreshKey = 0 
                   <span>
                     {transaction.class_level} {transaction.stream} · {transaction.residence_type === "Boarding" ? "Hostel" : "Day"} · {transaction.term} {transaction.academic_year}
                   </span>
-                  <small>By {transaction.recorded_by_name || "Accounts Office"} · {formatTimestamp(transaction.created_at)}</small>
+                  <small>{transactionDateLabel(transaction)} {formatPaymentDate(transaction.payment_date)} · Posted by {transaction.recorded_by_name || "Accounts Office"} {formatTimestamp(transaction.created_at)}</small>
                 </div>
                 <strong className={`accounts-transaction-amount is-${description.tone}`}>
                   {description.label}

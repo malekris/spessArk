@@ -17,6 +17,18 @@ const formatGeneratedAt = (date) =>
     minute: "2-digit",
   });
 
+const formatPaymentDate = (value) => {
+  if (!value) return "";
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00+03:00`);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Africa/Kampala",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 const safeFilenamePart = (value) =>
   String(value || "register")
     .trim()
@@ -79,6 +91,7 @@ export default function AccountsRegisterPdfButton({
           paid,
           hasPayment,
           isNotPaid: hasPayment && paid === 0,
+          paymentDate: hasPayment && paid > 0 ? formatPaymentDate(row.last_payment_date) : "",
           balance: Math.max(0, totalDue - paid),
         };
       });
@@ -121,12 +134,13 @@ export default function AccountsRegisterPdfButton({
       autoTable(doc, {
         startY: 34,
         margin: { left: 10, right: 10, bottom: 16 },
-        head: [["#", "Learner", "Gender", "Residence", "Total Due (UGX)", "Paid (UGX)", "Balance (UGX)"]],
+        head: [["#", "Learner", "Gender", "Residence", "Last Payment Date", "Total Due (UGX)", "Paid (UGX)", "Balance (UGX)"]],
         body: registerRows.map((row) => [
           row.index,
           row.name,
           row.gender,
           row.residence,
+          row.paymentDate,
           formatAmount(row.totalDue),
           row.isNotPaid ? "Not Paid" : row.hasPayment ? formatAmount(row.paid) : "",
           formatAmount(row.balance),
@@ -134,6 +148,7 @@ export default function AccountsRegisterPdfButton({
         foot: [[
           "",
           "STREAM TOTAL",
+          "",
           "",
           "",
           formatAmount(totals.totalDue),
@@ -164,13 +179,14 @@ export default function AccountsRegisterPdfButton({
         },
         alternateRowStyles: { fillColor: [248, 250, 249] },
         columnStyles: {
-          0: { cellWidth: 11, halign: "center" },
-          1: { cellWidth: 72 },
-          2: { cellWidth: 24, halign: "center" },
-          3: { cellWidth: 28, halign: "center" },
-          4: { cellWidth: 38, halign: "right" },
-          5: { cellWidth: 38, halign: "right" },
-          6: { cellWidth: 38, halign: "right" },
+          0: { cellWidth: 10, halign: "center" },
+          1: { cellWidth: 62 },
+          2: { cellWidth: 20, halign: "center" },
+          3: { cellWidth: 24, halign: "center" },
+          4: { cellWidth: 30, halign: "center" },
+          5: { cellWidth: 37, halign: "right" },
+          6: { cellWidth: 37, halign: "right" },
+          7: { cellWidth: 37, halign: "right" },
         },
       });
 

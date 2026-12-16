@@ -38,7 +38,7 @@ export default function AccountsLearnerStatement({ learner, history, summary, on
 
       <div className="accounts-statement-table-wrap">
         <table>
-          <thead><tr><th>Period</th><th>Section</th><th>Carried In</th><th>Term Fee</th><th>Total Due</th><th>Paid</th><th>Balance</th><th>Recorded By</th></tr></thead>
+          <thead><tr><th>Period</th><th>Last Payment</th><th>Section</th><th>Carried In</th><th>Term Fee</th><th>Total Due</th><th>Paid</th><th>Balance</th><th>Recorded By</th></tr></thead>
           <tbody>
             {history.length ? history.map((entry) => {
               const paid = Number(entry.amount_paid || 0);
@@ -49,6 +49,7 @@ export default function AccountsLearnerStatement({ learner, history, summary, on
               return (
                 <tr key={entry.id}>
                   <td>{entry.term} {entry.academic_year}</td>
+                  <td>{entry.last_payment_date ? formatDate(entry.last_payment_date) : "-"}</td>
                   <td>{entry.section === "Boarding" ? "Hostel" : entry.section}</td>
                   <td>{money.format(openingBalance)}</td>
                   <td>{money.format(expected)}</td>
@@ -58,7 +59,7 @@ export default function AccountsLearnerStatement({ learner, history, summary, on
                   <td>{entry.saved_by || "Accounts Office"}</td>
                 </tr>
               );
-            }) : <tr><td colSpan="8">No term payments recorded.</td></tr>}
+            }) : <tr><td colSpan="9">No term payments recorded.</td></tr>}
           </tbody>
         </table>
       </div>

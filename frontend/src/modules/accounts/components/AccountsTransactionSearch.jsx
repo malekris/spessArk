@@ -18,6 +18,17 @@ const formatTimestamp = (value) => {
     minute: "2-digit",
   });
 };
+const formatPaymentDate = (value) => {
+  if (!value) return "Date unavailable";
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00+03:00`);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Africa/Kampala",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
 
 const describeAmount = (entry) => {
   const change = Number(entry.amount_change || 0);
@@ -26,6 +37,11 @@ const describeAmount = (entry) => {
   if (change < 0) return `${money.format(Math.abs(change))} corrected`;
   return `${money.format(change)} added`;
 };
+const transactionDateLabel = (entry) => (
+  ["payment_added", "initial_record"].includes(entry.transaction_type)
+    ? "Payment date"
+    : "Effective date"
+);
 
 export default function AccountsTransactionSearch({ filters, refreshKey = 0, onSelectLearner }) {
   const [scope, setScope] = useState("school");
@@ -77,7 +93,7 @@ export default function AccountsTransactionSearch({ filters, refreshKey = 0, onS
               <button type="button" onClick={() => onSelectLearner?.({ ...entry, id: entry.learner_id })}>{entry.learner_name}</button>
               <span>{entry.class_level} {entry.stream} · {entry.term} {entry.academic_year}</span>
               <strong className={Number(entry.amount_change || 0) < 0 ? "is-negative" : ""}>{describeAmount(entry)}</strong>
-              <small>By {entry.recorded_by_name} · {formatTimestamp(entry.created_at)}</small>
+              <small>{transactionDateLabel(entry)} {formatPaymentDate(entry.payment_date)} · Posted by {entry.recorded_by_name} {formatTimestamp(entry.created_at)}</small>
               {entry.reason ? <p className="accounts-transaction-reason">Reason: {entry.reason}</p> : null}
             </article>
           ))}

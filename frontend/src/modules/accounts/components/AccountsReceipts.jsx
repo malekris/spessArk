@@ -11,6 +11,17 @@ const dateTime = (value) => new Date(value).toLocaleString("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
 });
+const paymentDate = (value) => {
+  if (!value) return "Date unavailable";
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00+03:00`);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString("en-GB", {
+    timeZone: "Africa/Kampala",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+};
 
 export default function AccountsReceipts({ refreshKey = 0 }) {
   const [query, setQuery] = useState("");
@@ -68,7 +79,8 @@ export default function AccountsReceipts({ refreshKey = 0 }) {
         ["Amount received", money.format(Number(receipt.amount_received || 0))],
         ["Term total after payment", money.format(Number(receipt.new_amount || 0))],
         ["Received by", receipt.recorded_by_name || "Accounts Office"],
-        ["Date", dateTime(receipt.created_at)],
+        ["Payment date", paymentDate(receipt.payment_date)],
+        ["Posted", dateTime(receipt.created_at)],
       ];
       let y = 47;
       lines.forEach(([label, value], index) => {
@@ -111,7 +123,7 @@ export default function AccountsReceipts({ refreshKey = 0 }) {
         <div className="accounts-tool-list">
           {receipts.map((receipt) => (
             <article key={receipt.receipt_number}>
-              <div><small>{receipt.receipt_number}</small><strong>{receipt.learner_name}</strong><span>{receipt.class_level} {receipt.stream} · {dateTime(receipt.created_at)}</span></div>
+              <div><small>{receipt.receipt_number}</small><strong>{receipt.learner_name}</strong><span>{receipt.class_level} {receipt.stream} · Paid {paymentDate(receipt.payment_date)} · Posted {dateTime(receipt.created_at)}</span></div>
               <div className="accounts-tool-value"><strong>{money.format(Number(receipt.amount_received || 0))}</strong><span>By {receipt.recorded_by_name}</span></div>
               <button type="button" onClick={() => openReceipt(receipt)} disabled={printingId === receipt.receipt_number}>{printingId === receipt.receipt_number ? "Preparing..." : "Open PDF"}</button>
             </article>

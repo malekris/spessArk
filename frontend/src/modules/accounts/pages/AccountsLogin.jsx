@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { getRequestedSessionMode } from "../../../utils/deviceSession";
 import { clearAccountsAuth, setAccountsAuth } from "../api";
 import schoolBadge from "../../../assets/badge.png";
+import accountsBackdrop from "../../../assets/newloginpic.jpeg";
 import "../AccountsPortal.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5001";
@@ -108,36 +109,69 @@ export default function AccountsLogin() {
   };
 
   return (
-    <main className="accounts-login-page">
-      <button type="button" className="accounts-back-button" onClick={() => navigate("/ark")}><span aria-hidden="true">←</span> SPESS ARK</button>
-      <section className="accounts-login-panel">
-        <div className="accounts-login-badge">
-          <img src={schoolBadge} alt="St. Phillip's Equatorial Secondary School badge" />
-        </div>
-        <div className="accounts-login-copy"><span>Finance Office</span><h1>SPESS Accounts</h1><p>St. Phillip&apos;s Equatorial Secondary School</p></div>
-        <div className="accounts-auth-modes" role="tablist" aria-label="Accounts access">
-          <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "is-active" : ""} onClick={() => changeMode("login")}>Sign in</button>
-          <button type="button" role="tab" aria-selected={mode === "reset"} className={mode === "reset" ? "is-active" : ""} onClick={() => changeMode("reset")}>First Login / Reset</button>
+    <main
+      className="accounts-login-page"
+      style={{ "--accounts-login-image": `url("${accountsBackdrop}")` }}
+    >
+      <button type="button" className="accounts-back-button" onClick={() => navigate("/ark")}>
+        <span aria-hidden="true">←</span>
+        <span>SPESS ARK</span>
+      </button>
+
+      <section className="accounts-login-shell" aria-label="SPESS Accounts access">
+        <div className="accounts-login-identity">
+          <div className="accounts-login-brand">
+            <div className="accounts-login-badge">
+              <img src={schoolBadge} alt="St. Phillip's Equatorial Secondary School badge" />
+            </div>
+            <div>
+              <span>Finance Office</span>
+              <small>St. Phillip&apos;s Equatorial Secondary School</small>
+            </div>
+          </div>
+
+          <div className="accounts-login-copy">
+            <span>Accounts workspace</span>
+            <h1>SPESS Accounts</h1>
+            <p>Secure access for the school finance team.</p>
+          </div>
+
+          <div className="accounts-login-security">
+            <span aria-hidden="true" />
+            Protected staff access
+          </div>
         </div>
 
-        {mode === "login" ? <form onSubmit={handleLogin} className="accounts-login-form">
-          <label><span>Owner Username or Bursar Email</span><input type="text" autoComplete="username" value={loginForm.username} onChange={(event) => setLoginForm((current) => ({ ...current, username: event.target.value }))} /></label>
-          <label><span>Password</span><input type="password" autoComplete="current-password" value={loginForm.password} onChange={(event) => setLoginForm((current) => ({ ...current, password: event.target.value }))} /></label>
-          {message.text ? <div className={`accounts-auth-message is-${message.type}`} role="status">{message.text}</div> : null}
-          <button type="submit" className="accounts-primary-button" disabled={loading}>{loading ? "Opening Accounts..." : "Open Accounts"}</button>
-        </form> : null}
+        <div className="accounts-login-panel">
+          <header className="accounts-login-panel-heading">
+            <span>{mode === "login" ? "Welcome back" : "Account access"}</span>
+            <h2>{mode === "login" ? "Sign in" : resetCodeSent ? "Set a new password" : "First login or reset"}</h2>
+          </header>
 
-        {mode === "reset" ? <form onSubmit={resetCodeSent ? resetPassword : requestResetCode} className="accounts-login-form">
-          <label><span>Email</span><input type="email" autoComplete="email" readOnly={resetCodeSent} value={resetForm.email} onChange={(event) => setResetForm((current) => ({ ...current, email: event.target.value }))} /></label>
-          {resetCodeSent ? <>
-            <label><span>Six-Digit Code</span><input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="6" autoComplete="one-time-code" value={resetForm.code} onChange={(event) => setResetForm((current) => ({ ...current, code: event.target.value.replace(/\D/g, "").slice(0, 6) }))} /></label>
-            <label><span>New Password</span><input type="password" minLength="12" autoComplete="new-password" value={resetForm.password} onChange={(event) => setResetForm((current) => ({ ...current, password: event.target.value }))} /></label>
-            <label><span>Confirm New Password</span><input type="password" minLength="12" autoComplete="new-password" value={resetForm.confirmPassword} onChange={(event) => setResetForm((current) => ({ ...current, confirmPassword: event.target.value }))} /></label>
-          </> : null}
-          {message.text ? <div className={`accounts-auth-message is-${message.type}`} role="status">{message.text}</div> : null}
-          <button type="submit" className="accounts-primary-button" disabled={loading}>{loading ? "Please wait..." : resetCodeSent ? "Set New Password" : "Send Reset Code"}</button>
-          {resetCodeSent ? <button type="button" className="accounts-auth-secondary" onClick={() => { setResetCodeSent(false); setMessage({ type: "", text: "" }); }}>Use another email</button> : null}
-        </form> : null}
+          <div className="accounts-auth-modes" role="tablist" aria-label="Accounts access">
+            <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "is-active" : ""} onClick={() => changeMode("login")}>Sign in</button>
+            <button type="button" role="tab" aria-selected={mode === "reset"} className={mode === "reset" ? "is-active" : ""} onClick={() => changeMode("reset")}>First Login / Reset</button>
+          </div>
+
+          {mode === "login" ? <form onSubmit={handleLogin} className="accounts-login-form">
+            <label><span>Owner Username or Bursar Email</span><input type="text" autoComplete="username" value={loginForm.username} onChange={(event) => setLoginForm((current) => ({ ...current, username: event.target.value }))} /></label>
+            <label><span>Password</span><input type="password" autoComplete="current-password" value={loginForm.password} onChange={(event) => setLoginForm((current) => ({ ...current, password: event.target.value }))} /></label>
+            {message.text ? <div className={`accounts-auth-message is-${message.type}`} role="status">{message.text}</div> : null}
+            <button type="submit" className="accounts-primary-button" disabled={loading}>{loading ? "Opening Accounts..." : "Open Accounts"}</button>
+          </form> : null}
+
+          {mode === "reset" ? <form onSubmit={resetCodeSent ? resetPassword : requestResetCode} className="accounts-login-form">
+            <label><span>Email</span><input type="email" autoComplete="email" readOnly={resetCodeSent} value={resetForm.email} onChange={(event) => setResetForm((current) => ({ ...current, email: event.target.value }))} /></label>
+            {resetCodeSent ? <>
+              <label><span>Six-Digit Code</span><input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="6" autoComplete="one-time-code" value={resetForm.code} onChange={(event) => setResetForm((current) => ({ ...current, code: event.target.value.replace(/\D/g, "").slice(0, 6) }))} /></label>
+              <label><span>New Password</span><input type="password" minLength="12" autoComplete="new-password" value={resetForm.password} onChange={(event) => setResetForm((current) => ({ ...current, password: event.target.value }))} /></label>
+              <label><span>Confirm New Password</span><input type="password" minLength="12" autoComplete="new-password" value={resetForm.confirmPassword} onChange={(event) => setResetForm((current) => ({ ...current, confirmPassword: event.target.value }))} /></label>
+            </> : null}
+            {message.text ? <div className={`accounts-auth-message is-${message.type}`} role="status">{message.text}</div> : null}
+            <button type="submit" className="accounts-primary-button" disabled={loading}>{loading ? "Please wait..." : resetCodeSent ? "Set New Password" : "Send Reset Code"}</button>
+            {resetCodeSent ? <button type="button" className="accounts-auth-secondary" onClick={() => { setResetCodeSent(false); setMessage({ type: "", text: "" }); }}>Use another email</button> : null}
+          </form> : null}
+        </div>
       </section>
     </main>
   );

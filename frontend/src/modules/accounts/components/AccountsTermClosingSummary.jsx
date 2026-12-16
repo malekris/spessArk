@@ -96,7 +96,7 @@ export default function AccountsTermClosingSummary({ refreshKey = 0 }) {
         <div>
           <span>Closing period</span>
           <strong>{period ? `${period.term} ${period.year}` : "Loading period"}</strong>
-          <small>{period?.is_read_only ? "Closed and read-only" : `${period?.days_remaining || 0} calendar day(s) remaining`}</small>
+          <small>{period?.is_read_only ? "Closed · Owner override available in Quick Entry" : `${period?.days_remaining || 0} calendar day(s) remaining`}</small>
         </div>
         <div className="accounts-closing-progress">
           <span><strong>{completion}%</strong> learners updated</span>

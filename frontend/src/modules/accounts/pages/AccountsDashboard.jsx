@@ -14,18 +14,27 @@ import {
 import useIdleSessionPrompt from "../../../hooks/useIdleSessionPrompt";
 import { isMobileSessionDevice } from "../../../utils/deviceSession";
 import AccountsAuditPanel from "../components/AccountsAuditPanel";
+import AccountsArrearsAging from "../components/AccountsArrearsAging";
 import AccountsBursarActivitySummary from "../components/AccountsBursarActivitySummary";
 import AccountsCorrectionAlerts from "../components/AccountsCorrectionAlerts";
+import AccountsCorrectionConfirmDialog from "../components/AccountsCorrectionConfirmDialog";
+import AccountsCorrectionInbox from "../components/AccountsCorrectionInbox";
+import AccountsFeeChangeDialog from "../components/AccountsFeeChangeDialog";
+import AccountsFeeChangeHistory from "../components/AccountsFeeChangeHistory";
 import AccountsFundsSummary from "../components/AccountsFundsSummary";
 import AccountsFeesUpdateTracker from "../components/AccountsFeesUpdateTracker";
 import AccountsIdleWarning from "../components/AccountsIdleWarning";
 import AccountsLearnerHistoryModal from "../components/AccountsLearnerHistoryModal";
 import AccountsOutstandingBalances from "../components/AccountsOutstandingBalances";
+import AccountsPaymentEntryDialog from "../components/AccountsPaymentEntryDialog";
 import AccountsPortalNav from "../components/AccountsPortalNav";
 import AccountsRecentTransactions from "../components/AccountsRecentTransactions";
+import AccountsReceipts from "../components/AccountsReceipts";
+import AccountsReconciliationCenter from "../components/AccountsReconciliationCenter";
 import AccountsRegisterPdfButton from "../components/AccountsRegisterPdfButton";
 import AccountsSettingsDrawer from "../components/AccountsSettingsDrawer";
 import AccountsTermClosingSummary from "../components/AccountsTermClosingSummary";
+import AccountsTeamAccess from "../components/AccountsTeamAccess";
 import AccountsTodayCollections from "../components/AccountsTodayCollections";
 import AccountsTransactionSearch from "../components/AccountsTransactionSearch";
 import { matchesLearnerSearch } from "../learnerSearch";
@@ -107,9 +116,12 @@ export default function AccountsDashboard() {
   const [savingPayments, setSavingPayments] = useState(false);
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
   const [learnerQuery, setLearnerQuery] = useState("");
-  const [activeView, setActiveView] = useState(null);
+  const [activeView, setActiveView] = useState(() => (isOwner ? "insights" : "quick-entry"));
   const [selectedLearner, setSelectedLearner] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paymentEntry, setPaymentEntry] = useState(null);
+  const [correctionRows, setCorrectionRows] = useState([]);
+  const [feeChangeDetails, setFeeChangeDetails] = useState(null);
   const [theme, setTheme] = useState(getInitialAccountsTheme);
   const [notice, setNotice] = useState({ type: "", text: "" });
   const accountsReadOnly = Boolean(calendarPeriod?.is_read_only);
@@ -207,11 +219,18 @@ export default function AccountsDashboard() {
         year: String(filters.year),
       });
       const body = await accountsRequest(`/learners?${params.toString()}`);
-      setRows((body.learners || []).map((row) => ({
-        ...row,
-        residence_type: row.residence_type || "Day",
-        amount_paid: row.amount_paid === null || row.amount_paid === undefined ? "" : String(row.amount_paid),
-      })));
+      setRows((body.learners || []).map((row) => {
+        const amountPaid = row.amount_paid === null || row.amount_paid === undefined
+          ? ""
+          : String(row.amount_paid);
+        return {
+          ...row,
+          residence_type: row.residence_type || "Day",
+          amount_paid: amountPaid,
+          original_amount_paid: amountPaid,
+          row_version: Number(row.row_version || 1),
+        };
+      }));
       setFeeConfigured(Boolean(body.fee_setting));
       setFeeForm({
         day: body.fee_setting?.day_amount == null ? "" : String(body.fee_setting.day_amount),
@@ -267,7 +286,7 @@ export default function AccountsDashboard() {
     return false;
   };
 
-  const saveFees = async () => {
+  const saveFees = async ({ confirmed = false, reason = "" } = {}) => {
     try {
       setSavingFees(true);
       setNotice({ type: "", text: "" });
@@ -280,19 +299,32 @@ export default function AccountsDashboard() {
           year: Number(filters.year),
           day_amount: feeForm.day,
           boarding_amount: feeForm.boarding,
+          confirm_fee_change: confirmed,
+          change_reason: reason,
         }),
       });
       setFeeConfigured(true);
+      setFeeChangeDetails(null);
       setNotice({ type: "success", text: `${filters.classLevel} ${filters.stream} fee setup saved.` });
+      await loadRegister();
+      setSummaryRefreshKey((current) => current + 1);
     } catch (error) {
       if (await handleCalendarWriteError(error)) return;
+      if (error.code === "ACCOUNTS_FEE_CHANGE_CONFIRMATION_REQUIRED") {
+        setFeeChangeDetails(error.details || {});
+        setNotice({
+          type: "info",
+          text: "Review and confirm this fee change before it updates learner balances.",
+        });
+        return;
+      }
       setNotice({ type: "error", text: error.message });
     } finally {
       setSavingFees(false);
     }
   };
 
-  const savePayments = async () => {
+  const submitPayments = async (correctionReason = "") => {
     const dirtyRows = rows.filter((row) => dirtyIds.includes(Number(row.id)));
     if (!dirtyRows.length) {
       setNotice({ type: "info", text: "No learner account changes are waiting to be saved." });
@@ -312,18 +344,81 @@ export default function AccountsDashboard() {
             learner_id: row.id,
             residence_type: row.residence_type,
             amount_paid: row.amount_paid,
+            row_version: row.row_version,
           })),
+          correction_reason: correctionReason,
         }),
       });
+      setCorrectionRows([]);
       setNotice({ type: "success", text: `${body.saved} learner account row${body.saved === 1 ? "" : "s"} saved.` });
       await loadRegister();
       setSummaryRefreshKey((current) => current + 1);
     } catch (error) {
       if (await handleCalendarWriteError(error)) return;
+      if (error.code === "ACCOUNTS_ROW_CONFLICT") {
+        const conflicts = Array.isArray(error.details?.learners) ? error.details.learners : [];
+        const conflictsById = new Map(conflicts.map((learner) => [Number(learner.learner_id), learner]));
+        setRows((current) => current.map((row) => {
+          const latest = conflictsById.get(Number(row.id));
+          if (!latest) return row;
+          const latestAmount = latest.amount_paid === null || latest.amount_paid === undefined
+            ? ""
+            : String(latest.amount_paid);
+          return {
+            ...row,
+            residence_type: latest.residence_type || row.residence_type,
+            amount_paid: latestAmount,
+            original_amount_paid: latestAmount,
+            row_version: Number(latest.row_version || row.row_version || 1),
+          };
+        }));
+        setDirtyIds((current) => current.filter((learnerId) => !conflictsById.has(Number(learnerId))));
+        setCorrectionRows([]);
+        setNotice({
+          type: "error",
+          text: `${error.message} Latest values were loaded for the affected learner(s); your other unsaved rows were kept.`,
+        });
+        return;
+      }
       setNotice({ type: "error", text: error.message });
     } finally {
       setSavingPayments(false);
     }
+  };
+
+  const savePayments = async () => {
+    const dirtyRows = rows.filter((row) => dirtyIds.includes(Number(row.id)));
+    if (!dirtyRows.length) {
+      setNotice({ type: "info", text: "No learner account changes are waiting to be saved." });
+      return;
+    }
+    const overpaidRow = dirtyRows.find((row) => (
+      row.amount_paid !== "" && Number(row.amount_paid || 0) > totalDueFor(row)
+    ));
+    if (overpaidRow) {
+      setNotice({
+        type: "error",
+        text: `${overpaidRow.learner_name}'s payment is above the total amount due. Correct it before saving.`,
+      });
+      return;
+    }
+    const reductions = dirtyRows.filter((row) => {
+      if (row.original_amount_paid === "") return false;
+      if (row.amount_paid === "") return true;
+      return Number(row.amount_paid || 0) < Number(row.original_amount_paid || 0);
+    });
+    if (reductions.length && !isOwner) {
+      setNotice({
+        type: "error",
+        text: "Only the Accounts Owner can reduce or clear a payment that has already been recorded.",
+      });
+      return;
+    }
+    if (reductions.length) {
+      setCorrectionRows(reductions);
+      return;
+    }
+    await submitPayments();
   };
 
   const totals = useMemo(() => ({
@@ -409,12 +504,24 @@ export default function AccountsDashboard() {
               ? `${filters.term} - ${filters.year}`
               : activeView === "insights"
                 ? "Financial intelligence"
+              : activeView === "receipts"
+                ? "Payment receipts"
+              : activeView === "reconciliation"
+                ? "Daily reconciliation"
+              : activeView === "corrections"
+                ? "Correction review"
+              : activeView === "arrears"
+                ? "Arrears aging"
               : activeView === "tracker"
                 ? `${filters.term} ${filters.year} tracker`
               : activeView === "closing"
                 ? `${filters.term} ${filters.year} close`
               : activeView === "audit"
                 ? "Activity log"
+              : activeView === "fee-history"
+                ? "Fee-change history"
+              : activeView === "team"
+                ? "Team & access"
                 : calendarPeriod
                   ? `${calendarPeriod.term} ${calendarPeriod.year}`
                   : "Loading calendar"}
@@ -477,7 +584,7 @@ export default function AccountsDashboard() {
                 <div className="accounts-fee-grid">
                   <label><span>Day learner - Term amount</span><div className="accounts-money-input"><b>UGX</b><input type="number" min="0" step="1000" value={feeForm.day} disabled={accountsReadOnly} onChange={(e) => setFeeForm((current) => ({ ...current, day: e.target.value }))} /></div></label>
                   <label><span>Boarding learner - Term amount</span><div className="accounts-money-input"><b>UGX</b><input type="number" min="0" step="1000" value={feeForm.boarding} disabled={accountsReadOnly} onChange={(e) => setFeeForm((current) => ({ ...current, boarding: e.target.value }))} /></div></label>
-                  <button type="button" className="accounts-secondary-button" onClick={saveFees} disabled={accountsReadOnly || savingFees || !filters.stream}>{savingFees ? "Saving..." : accountsReadOnly ? "Term Closed" : "Save Fee Setup"}</button>
+                  <button type="button" className="accounts-secondary-button" onClick={() => saveFees()} disabled={accountsReadOnly || savingFees || !filters.stream}>{savingFees ? "Saving..." : accountsReadOnly ? "Term Closed" : "Save Fee Setup"}</button>
                 </div>
               ) : (
                 <div className="accounts-fee-rates" aria-label="Owner configured fee rates">
@@ -542,9 +649,11 @@ export default function AccountsDashboard() {
                     const totalDue = totalDueFor(row);
                     const paid = Number(row.amount_paid || 0);
                     const balance = Math.max(0, totalDue - paid);
+                    const overpayment = Math.max(0, paid - totalDue);
                     const isDirty = dirtyIds.includes(Number(row.id));
                     const hasPaymentEntry = row.amount_paid !== "";
                     const isNotPaid = hasPaymentEntry && paid === 0;
+                    const bursarCannotClear = isBursar && row.original_amount_paid !== "";
                     return (
                       <article key={`${row.learner_level}-${row.id}`} className={`accounts-ledger-row ${isDirty ? "is-dirty" : ""}`}>
                         <span className="accounts-row-number">{index + 1}</span>
@@ -571,42 +680,48 @@ export default function AccountsDashboard() {
                           {openingBalance > 0 ? <small>{formatMoney(openingBalance)} carried in</small> : <small>{feeConfigured ? `${formatMoney(expected)} term fee` : "Fee setup required"}</small>}
                         </div>
                         <div className="accounts-payment-cell">
-                          <span>Payment</span>
-                          <div className="accounts-payment-mode" role="group" aria-label={`${row.learner_name} payment entry mode`}>
+                          <div className="accounts-payment-total">
+                            <span>Paid This Term</span>
+                            <strong>{!hasPaymentEntry ? "Not recorded" : isNotPaid ? "Not Paid" : formatMoney(paid)}</strong>
+                          </div>
+                          <div className="accounts-payment-actions" role="group" aria-label={`${row.learner_name} payment actions`}>
                             <button
                               type="button"
-                              disabled={accountsReadOnly}
-                              className={!isNotPaid ? "is-active" : ""}
-                              onClick={() => isNotPaid && updateRow(row.id, { amount_paid: "" })}
-                            >Amount</button>
+                              disabled={accountsReadOnly || !feeConfigured || balance <= 0}
+                              className="is-add-payment"
+                              onClick={() => setPaymentEntry({ learner: row, currentPaid: paid, totalDue })}
+                            >Add Payment</button>
                             <button
                               type="button"
-                              disabled={accountsReadOnly}
+                              disabled={accountsReadOnly || bursarCannotClear}
                               className={isNotPaid ? "is-active is-not-paid" : ""}
                               onClick={() => updateRow(row.id, { amount_paid: "0" })}
                             >Not Paid</button>
                           </div>
-                          {isNotPaid ? (
-                            <div className="accounts-not-paid-value">Not Paid</div>
-                          ) : (
-                            <div className="accounts-money-input">
-                              <b>UGX</b>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9,]*"
-                                autoComplete="off"
-                                disabled={accountsReadOnly}
-                                aria-label={`${row.learner_name} amount paid this term`}
-                                value={formatMoneyInput(row.amount_paid)}
-                                onChange={(e) => updateRow(row.id, {
-                                  amount_paid: normalizeMoneyInput(e.target.value),
-                                })}
-                              />
-                            </div>
-                          )}
+                          {isOwner ? (
+                            <label className="accounts-owner-total-editor">
+                              <span>Owner adjustment total</span>
+                              <div className="accounts-money-input">
+                                <b>UGX</b>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9,]*"
+                                  autoComplete="off"
+                                  disabled={accountsReadOnly}
+                                  aria-label={`${row.learner_name} owner adjustment total`}
+                                  value={formatMoneyInput(row.amount_paid)}
+                                  onChange={(event) => updateRow(row.id, {
+                                    amount_paid: normalizeMoneyInput(event.target.value),
+                                  })}
+                                />
+                              </div>
+                            </label>
+                          ) : null}
                         </div>
-                        <span className={`accounts-balance-cell ${balance === 0 && totalDue > 0 ? "is-cleared" : ""}`}>{feeConfigured || openingBalance > 0 ? formatMoney(balance) : "-"}</span>
+                        <span className={`accounts-balance-cell ${overpayment > 0 ? "is-overpaid" : balance === 0 && totalDue > 0 ? "is-cleared" : ""}`}>
+                          {overpayment > 0 ? `Over by ${formatMoney(overpayment)}` : feeConfigured || openingBalance > 0 ? formatMoney(balance) : "-"}
+                        </span>
                       </article>
                     );
                   })}
@@ -621,6 +736,14 @@ export default function AccountsDashboard() {
           </div>
         ) : activeView === "closing" && isOwner ? (
           <AccountsTermClosingSummary refreshKey={summaryRefreshKey} />
+        ) : activeView === "receipts" ? (
+          <AccountsReceipts refreshKey={summaryRefreshKey} />
+        ) : activeView === "reconciliation" && isOwner ? (
+          <AccountsReconciliationCenter refreshKey={summaryRefreshKey} onSaved={() => setSummaryRefreshKey((current) => current + 1)} />
+        ) : activeView === "corrections" && isOwner ? (
+          <AccountsCorrectionInbox refreshKey={summaryRefreshKey} onReviewed={() => setSummaryRefreshKey((current) => current + 1)} />
+        ) : activeView === "arrears" && isOwner ? (
+          <AccountsArrearsAging refreshKey={summaryRefreshKey} onSelectLearner={setSelectedLearner} />
         ) : activeView === "tracker" && isOwner ? (
           <AccountsFeesUpdateTracker
             filters={filters}
@@ -654,8 +777,12 @@ export default function AccountsDashboard() {
               />
             </div>
           </div>
+        ) : activeView === "fee-history" && isOwner ? (
+          <AccountsFeeChangeHistory refreshKey={summaryRefreshKey} />
+        ) : activeView === "team" && isOwner ? (
+          <AccountsTeamAccess onChanged={() => setSummaryRefreshKey((current) => current + 1)} />
         ) : activeView === "audit" && isOwner ? (
-          <div id="accounts-audit-panel"><AccountsAuditPanel isOwner={isOwner} /></div>
+          <div id="accounts-audit-panel"><AccountsAuditPanel /></div>
         ) : null}
       </div>
 
@@ -681,6 +808,41 @@ export default function AccountsDashboard() {
           onThemeChange={changeTheme}
           onProfileChange={updateProfile}
           onClose={() => setSettingsOpen(false)}
+        />
+      ) : null}
+
+      {paymentEntry ? (
+        <AccountsPaymentEntryDialog
+          learner={paymentEntry.learner}
+          currentPaid={paymentEntry.currentPaid}
+          totalDue={paymentEntry.totalDue}
+          onClose={() => setPaymentEntry(null)}
+          onApply={(nextTotal) => {
+            updateRow(paymentEntry.learner.id, { amount_paid: nextTotal });
+            setPaymentEntry(null);
+            setNotice({
+              type: "info",
+              text: `${paymentEntry.learner.learner_name}'s installment is ready. Use Save Accounts to post it.`,
+            });
+          }}
+        />
+      ) : null}
+
+      {correctionRows.length ? (
+        <AccountsCorrectionConfirmDialog
+          rows={correctionRows}
+          saving={savingPayments}
+          onCancel={() => setCorrectionRows([])}
+          onConfirm={submitPayments}
+        />
+      ) : null}
+
+      {feeChangeDetails ? (
+        <AccountsFeeChangeDialog
+          details={feeChangeDetails}
+          saving={savingFees}
+          onCancel={() => setFeeChangeDetails(null)}
+          onConfirm={(reason) => saveFees({ confirmed: true, reason })}
         />
       ) : null}
 

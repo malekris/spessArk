@@ -22,13 +22,18 @@ import { readAccountsCalendarPeriod } from "../../services/accountsCalendarPerio
 import {
   ACCOUNTS_CLASSES,
   ACCOUNTS_TERMS,
+  buildAccountsArrearsAging,
   buildFeesUpdateTracker,
   buildPaymentTransaction,
   getLearnerLevelForClass,
+  getAccountsOverpayment,
+  isAccountsRowVersionStale,
   isValidAccountsEmail,
   isValidAccountsPassword,
+  isValidAccountsReason,
   normalizeAccountsClass,
   normalizeAccountsEmail,
+  normalizeAccountsReason,
   normalizeAccountsTerm,
   normalizeResidenceType,
   parseMoneyAmount,
@@ -106,6 +111,7 @@ async function ensureAccountsSchemaReady() {
           expected_amount_snapshot DECIMAL(12,2) NOT NULL,
           opening_balance_snapshot DECIMAL(12,2) NOT NULL DEFAULT 0,
           amount_paid DECIMAL(12,2) DEFAULT NULL,
+          row_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
           updated_by VARCHAR(100) DEFAULT NULL,
           created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -145,6 +151,11 @@ async function ensureAccountsSchemaReady() {
           recorded_by_user_id BIGINT UNSIGNED DEFAULT NULL,
           recorded_by_role VARCHAR(40) NOT NULL,
           recorded_by_name VARCHAR(160) NOT NULL,
+          reason VARCHAR(500) DEFAULT NULL,
+          review_status ENUM('open','reviewed') NOT NULL DEFAULT 'open',
+          reviewed_by VARCHAR(160) DEFAULT NULL,
+          reviewed_at DATETIME DEFAULT NULL,
+          review_note VARCHAR(500) DEFAULT NULL,
           created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (id),
           KEY idx_accounts_transaction_recent (created_at, id),
@@ -174,6 +185,75 @@ async function ensureAccountsSchemaReady() {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
       `);
 
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS accounts_fee_setting_history (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+          academic_year INT NOT NULL,
+          term VARCHAR(20) NOT NULL,
+          class_level VARCHAR(10) NOT NULL,
+          stream VARCHAR(100) NOT NULL,
+          previous_day_amount DECIMAL(12,2) DEFAULT NULL,
+          previous_boarding_amount DECIMAL(12,2) DEFAULT NULL,
+          new_day_amount DECIMAL(12,2) NOT NULL,
+          new_boarding_amount DECIMAL(12,2) NOT NULL,
+          affected_learner_count INT NOT NULL DEFAULT 0,
+          changed_by VARCHAR(160) NOT NULL,
+          reason VARCHAR(500) NOT NULL,
+          created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (id),
+          KEY idx_accounts_fee_history_scope (academic_year, term, class_level, stream, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS accounts_reconciliations (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+          reconciliation_date DATE NOT NULL,
+          academic_year INT NOT NULL,
+          term VARCHAR(20) NOT NULL,
+          system_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+          actual_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+          variance DECIMAL(12,2) NOT NULL DEFAULT 0,
+          transaction_count INT NOT NULL DEFAULT 0,
+          note VARCHAR(500) DEFAULT NULL,
+          reconciled_by VARCHAR(160) NOT NULL,
+          created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (id),
+          UNIQUE KEY uq_accounts_reconciliation_day (reconciliation_date, academic_year, term),
+          KEY idx_accounts_reconciliation_period (academic_year, term, reconciliation_date)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+      `);
+
+      await pool.query(`
+        INSERT INTO accounts_fee_setting_history
+          (academic_year, term, class_level, stream, previous_day_amount,
+           previous_boarding_amount, new_day_amount, new_boarding_amount,
+           affected_learner_count, changed_by, reason, created_at)
+        SELECT
+          settings.academic_year,
+          settings.term,
+          settings.class_level,
+          settings.stream,
+          NULL,
+          NULL,
+          settings.day_amount,
+          settings.boarding_amount,
+          0,
+          COALESCE(NULLIF(settings.updated_by, ''), 'Accounts Owner'),
+          'Baseline imported from existing fee setup',
+          settings.updated_at
+        FROM accounts_fee_settings settings
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM accounts_fee_setting_history history
+          WHERE history.academic_year = settings.academic_year
+            AND history.term = settings.term
+            AND history.class_level = settings.class_level
+            AND history.stream = settings.stream
+        )
+      `);
+
       // Existing deployments already have accounts_users. Add profile support
       // in place without requiring a manual Railway migration.
       const [[avatarColumn]] = await pool.query(`
@@ -198,6 +278,51 @@ async function ensureAccountsSchemaReady() {
         await pool.query(
           "ALTER TABLE accounts_learner_payments ADD COLUMN opening_balance_snapshot DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER expected_amount_snapshot"
         );
+      }
+
+      const [[rowVersionColumn]] = await pool.query(`
+        SELECT COUNT(*) AS count
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'accounts_learner_payments'
+          AND COLUMN_NAME = 'row_version'
+      `);
+      if (!Number(rowVersionColumn?.count || 0)) {
+        await pool.query(
+          "ALTER TABLE accounts_learner_payments ADD COLUMN row_version BIGINT UNSIGNED NOT NULL DEFAULT 1 AFTER amount_paid"
+        );
+      }
+
+      const [[transactionReasonColumn]] = await pool.query(`
+        SELECT COUNT(*) AS count
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'accounts_payment_transactions'
+          AND COLUMN_NAME = 'reason'
+      `);
+      if (!Number(transactionReasonColumn?.count || 0)) {
+        await pool.query(
+          "ALTER TABLE accounts_payment_transactions ADD COLUMN reason VARCHAR(500) DEFAULT NULL AFTER recorded_by_name"
+        );
+      }
+
+      const correctionReviewColumns = [
+        ["review_status", "ENUM('open','reviewed') NOT NULL DEFAULT 'open' AFTER reason"],
+        ["reviewed_by", "VARCHAR(160) DEFAULT NULL AFTER review_status"],
+        ["reviewed_at", "DATETIME DEFAULT NULL AFTER reviewed_by"],
+        ["review_note", "VARCHAR(500) DEFAULT NULL AFTER reviewed_at"],
+      ];
+      for (const [columnName, definition] of correctionReviewColumns) {
+        const [[column]] = await pool.query(`
+          SELECT COUNT(*) AS count
+          FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME = 'accounts_payment_transactions'
+            AND COLUMN_NAME = ?
+        `, [columnName]);
+        if (!Number(column?.count || 0)) {
+          await pool.query(`ALTER TABLE accounts_payment_transactions ADD COLUMN ${columnName} ${definition}`);
+        }
       }
     })().catch((error) => {
       accountsSchemaReadyPromise = null;
@@ -226,6 +351,7 @@ const PAYMENT_ACTIVITY_SOURCE_SQL = `
     apt.amount_change,
     apt.transaction_type,
     apt.recorded_by_name,
+    apt.reason,
     apt.created_at
   FROM accounts_payment_transactions apt
 
@@ -247,6 +373,7 @@ const PAYMENT_ACTIVITY_SOURCE_SQL = `
     COALESCE(alp.amount_paid, 0) AS amount_change,
     CASE WHEN alp.amount_paid = 0 THEN 'not_paid' ELSE 'initial_record' END AS transaction_type,
     COALESCE(staff.name, NULLIF(alp.updated_by, ''), 'Accounts Office') AS recorded_by_name,
+    NULL AS reason,
     alp.updated_at AS created_at
   FROM accounts_learner_payments alp
   LEFT JOIN accounts_users staff
@@ -357,6 +484,11 @@ const sendAccountsPeriodClosed = (res, currentPeriod) => res.status(423).json({
   current_period: currentPeriod,
 });
 
+const createAccountsRouteError = (code, details = {}) => Object.assign(
+  new Error(code),
+  { code, details }
+);
+
 function getKampalaDayEpochRange(now = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -372,6 +504,32 @@ function getKampalaDayEpochRange(now = new Date()) {
     endEpoch: Math.floor((startMs + 24 * 60 * 60 * 1000) / 1000),
   };
 }
+
+const getKampalaDateString = (now = new Date()) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+const isValidIsoDate = (value) => {
+  const dateString = String(value || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false;
+  const parsed = new Date(`${dateString}T00:00:00+03:00`);
+  return !Number.isNaN(parsed.getTime()) && getKampalaDateString(parsed) === dateString;
+};
+
+const getKampalaDateEpochRange = (dateString) => {
+  const start = new Date(`${dateString}T00:00:00+03:00`);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return {
+    startEpoch: Math.floor(start.getTime() / 1000),
+    endEpoch: Math.floor(end.getTime() / 1000),
+  };
+};
 
 async function loadScopedLearners(connection, classLevel, stream) {
   // SPESS Accounts reads identity data from the academic registers. It never
@@ -1281,6 +1439,327 @@ router.get("/recent-transactions", async (_req, res) => {
   }
 });
 
+router.get("/receipts", async (req, res) => {
+  const search = String(req.query?.search || "").trim().slice(0, 80);
+  try {
+    await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const conditions = ["academic_year = ?", "term = ?"];
+    const params = [currentPeriod.year, currentPeriod.term];
+    if (search) {
+      conditions.push("(learner_name LIKE ? OR recorded_by_name LIKE ? OR CONCAT('SPA-', academic_year, '-', source_code, LPAD(id, 6, '0')) LIKE ?)");
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+    const [rows] = await pool.query(
+      `SELECT
+         id,
+         source_code,
+         learner_level,
+         learner_id,
+         learner_name,
+         class_level,
+         stream,
+         academic_year,
+         term,
+         residence_type,
+         previous_amount,
+         new_amount,
+         amount_received,
+         recorded_by_name,
+         created_at
+       FROM (
+         SELECT
+           transaction_row.id,
+           'T' AS source_code,
+           transaction_row.learner_level,
+           transaction_row.learner_id,
+           transaction_row.learner_name_snapshot AS learner_name,
+           transaction_row.class_level_snapshot AS class_level,
+           transaction_row.stream_snapshot AS stream,
+           transaction_row.academic_year,
+           transaction_row.term,
+           transaction_row.residence_type,
+           transaction_row.previous_amount,
+           transaction_row.new_amount,
+           transaction_row.amount_change AS amount_received,
+           transaction_row.recorded_by_name,
+           transaction_row.created_at
+         FROM accounts_payment_transactions transaction_row
+         WHERE transaction_row.transaction_type = 'payment_added'
+           AND transaction_row.amount_change > 0
+
+         UNION ALL
+
+         SELECT
+           payment.id,
+           'L' AS source_code,
+           payment.learner_level,
+           payment.learner_id,
+           payment.learner_name_snapshot AS learner_name,
+           payment.class_level_snapshot AS class_level,
+           payment.stream_snapshot AS stream,
+           payment.academic_year,
+           payment.term,
+           payment.residence_type,
+           NULL AS previous_amount,
+           payment.amount_paid AS new_amount,
+           payment.amount_paid AS amount_received,
+           COALESCE(staff.name, NULLIF(payment.updated_by, ''), 'Accounts Office') AS recorded_by_name,
+           payment.updated_at AS created_at
+         FROM accounts_learner_payments payment
+         LEFT JOIN accounts_users staff ON LOWER(staff.email) = LOWER(payment.updated_by)
+         WHERE payment.amount_paid > 0
+           AND NOT EXISTS (
+             SELECT 1 FROM accounts_payment_transactions transaction_row
+             WHERE transaction_row.learner_level = payment.learner_level
+               AND transaction_row.learner_id = payment.learner_id
+               AND transaction_row.academic_year = payment.academic_year
+               AND transaction_row.term = payment.term
+           )
+       ) receipt_rows
+       WHERE ${conditions.join(" AND ")}
+       ORDER BY created_at DESC, id DESC
+       LIMIT 100`,
+      params
+    );
+    return res.json({
+      receipts: (rows || []).map((row) => ({
+        ...row,
+        receipt_number: `SPA-${row.academic_year}-${row.source_code}${String(row.id).padStart(6, "0")}`,
+      })),
+      current_period: currentPeriod,
+    });
+  } catch (error) {
+    console.error("Accounts receipts error:", error);
+    return res.status(500).json({ message: "Failed to load Accounts receipts" });
+  }
+});
+
+router.get("/reconciliation", requireAccountsOwner, async (_req, res) => {
+  try {
+    await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const today = getKampalaDateString();
+    const { startEpoch, endEpoch } = getKampalaDateEpochRange(today);
+    const [systemResult, historyResult] = await Promise.all([
+      pool.query(
+        `SELECT
+           COALESCE(SUM(amount_change), 0) AS amount,
+           SUM(CASE WHEN transaction_type = 'payment_added' AND amount_change > 0 THEN 1 ELSE 0 END) AS transaction_count
+         FROM accounts_payment_transactions
+         WHERE academic_year = ? AND term = ?
+           AND UNIX_TIMESTAMP(created_at) >= ? AND UNIX_TIMESTAMP(created_at) < ?`,
+        [currentPeriod.year, currentPeriod.term, startEpoch, endEpoch]
+      ),
+      pool.query(
+        `SELECT
+           id,
+           DATE_FORMAT(reconciliation_date, '%Y-%m-%d') AS reconciliation_date,
+           academic_year,
+           term,
+           system_amount,
+           actual_amount,
+           variance,
+           transaction_count,
+           note,
+           reconciled_by,
+           created_at,
+           updated_at
+         FROM accounts_reconciliations
+         WHERE academic_year = ? AND term = ?
+         ORDER BY reconciliation_date DESC, id DESC
+         LIMIT 30`,
+        [currentPeriod.year, currentPeriod.term]
+      ),
+    ]);
+    const system = systemResult?.[0]?.[0] || {};
+    const history = historyResult?.[0] || [];
+    const todayEntry = history.find((row) => String(row.reconciliation_date).slice(0, 10) === today) || null;
+    return res.json({
+      current_period: currentPeriod,
+      today,
+      system_amount: Number(system?.amount || 0),
+      transaction_count: Number(system?.transaction_count || 0),
+      today_entry: todayEntry,
+      history: history || [],
+    });
+  } catch (error) {
+    console.error("Accounts reconciliation load error:", error);
+    return res.status(500).json({ message: "Failed to load reconciliation records" });
+  }
+});
+
+router.post("/reconciliation", requireAccountsOwner, async (req, res) => {
+  const reconciliationDate = String(req.body?.date || "").trim();
+  const actualAmount = parseMoneyAmount(req.body?.actual_amount);
+  const note = normalizeAccountsReason(req.body?.note);
+  if (!isValidIsoDate(reconciliationDate) || actualAmount === null) {
+    return res.status(400).json({ message: "Choose a valid date and enter the counted amount" });
+  }
+  try {
+    await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    if (reconciliationDate > getKampalaDateString()) {
+      return res.status(400).json({ message: "A future date cannot be reconciled" });
+    }
+    const { startEpoch, endEpoch } = getKampalaDateEpochRange(reconciliationDate);
+    const [[system]] = await pool.query(
+      `SELECT
+         COALESCE(SUM(amount_change), 0) AS amount,
+         SUM(CASE WHEN transaction_type = 'payment_added' AND amount_change > 0 THEN 1 ELSE 0 END) AS transaction_count
+       FROM accounts_payment_transactions
+       WHERE academic_year = ? AND term = ?
+         AND UNIX_TIMESTAMP(created_at) >= ? AND UNIX_TIMESTAMP(created_at) < ?`,
+      [currentPeriod.year, currentPeriod.term, startEpoch, endEpoch]
+    );
+    const systemAmount = Number(system?.amount || 0);
+    const variance = Number((actualAmount - systemAmount).toFixed(2));
+    const actor = String(req.accountsAdmin?.name || req.accountsAdmin?.username || "Accounts Owner").slice(0, 160);
+    await pool.query(
+      `INSERT INTO accounts_reconciliations
+        (reconciliation_date, academic_year, term, system_amount, actual_amount,
+         variance, transaction_count, note, reconciled_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         system_amount = VALUES(system_amount),
+         actual_amount = VALUES(actual_amount),
+         variance = VALUES(variance),
+         transaction_count = VALUES(transaction_count),
+         note = VALUES(note),
+         reconciled_by = VALUES(reconciled_by)`,
+      [reconciliationDate, currentPeriod.year, currentPeriod.term, systemAmount, actualAmount, variance, Number(system?.transaction_count || 0), note || null, actor]
+    );
+    try {
+      await logAccountsAudit(req, "RECONCILIATION", `Reconciled ${reconciliationDate}; variance UGX ${variance}`);
+    } catch (auditError) {
+      console.error("Accounts reconciliation audit log error:", auditError);
+    }
+    return res.json({ success: true, system_amount: systemAmount, actual_amount: actualAmount, variance });
+  } catch (error) {
+    console.error("Accounts reconciliation save error:", error);
+    return res.status(500).json({ message: "Failed to save reconciliation" });
+  }
+});
+
+router.get("/correction-inbox", requireAccountsOwner, async (req, res) => {
+  const status = String(req.query?.status || "open").toLowerCase();
+  const selectedStatus = ["open", "reviewed", "all"].includes(status) ? status : "open";
+  try {
+    await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    const params = [currentPeriod.year, currentPeriod.term];
+    const statusSql = selectedStatus === "all" ? "" : "AND review_status = ?";
+    if (selectedStatus !== "all") params.push(selectedStatus);
+    const [rows] = await pool.query(
+      `SELECT
+         id,
+         learner_level,
+         learner_id,
+         learner_name_snapshot AS learner_name,
+         class_level_snapshot AS class_level,
+         stream_snapshot AS stream,
+         previous_amount,
+         new_amount,
+         amount_change,
+         transaction_type,
+         recorded_by_name,
+         reason,
+         review_status,
+         reviewed_by,
+         reviewed_at,
+         review_note,
+         created_at
+       FROM accounts_payment_transactions
+       WHERE academic_year = ? AND term = ?
+         AND transaction_type IN ('payment_corrected','payment_cleared')
+         ${statusSql}
+       ORDER BY created_at DESC, id DESC
+       LIMIT 100`,
+      params
+    );
+    return res.json({ corrections: rows || [], status: selectedStatus, current_period: currentPeriod });
+  } catch (error) {
+    console.error("Accounts correction inbox error:", error);
+    return res.status(500).json({ message: "Failed to load correction inbox" });
+  }
+});
+
+router.patch("/correction-inbox/:id/review", requireAccountsOwner, async (req, res) => {
+  const correctionId = Number(req.params.id);
+  const reviewNote = normalizeAccountsReason(req.body?.note);
+  if (!Number.isInteger(correctionId) || correctionId <= 0) {
+    return res.status(400).json({ message: "Choose a valid correction" });
+  }
+  try {
+    await ensureAccountsSchemaReady();
+    const actor = String(req.accountsAdmin?.name || req.accountsAdmin?.username || "Accounts Owner").slice(0, 160);
+    const [result] = await pool.query(
+      `UPDATE accounts_payment_transactions
+       SET review_status = 'reviewed', reviewed_by = ?, reviewed_at = NOW(), review_note = ?
+       WHERE id = ? AND review_status = 'open'
+         AND transaction_type IN ('payment_corrected','payment_cleared')`,
+      [actor, reviewNote || null, correctionId]
+    );
+    if (!result.affectedRows) return res.status(404).json({ message: "Correction record not found" });
+    try {
+      await logAccountsAudit(req, "CORRECTION_REVIEW", `Reviewed payment correction ${correctionId}${reviewNote ? `; note: ${reviewNote}` : ""}`, correctionId);
+    } catch (auditError) {
+      console.error("Accounts correction review audit log error:", auditError);
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Accounts correction review error:", error);
+    return res.status(500).json({ message: "Failed to review correction" });
+  }
+});
+
+router.get("/arrears-aging", requireAccountsOwner, async (_req, res) => {
+  try {
+    await ensureAccountsSchemaReady();
+    const currentPeriod = await loadCurrentAccountsPeriod();
+    await ensureAccountsPeriodLedger(pool, currentPeriod);
+    const [rows] = await pool.query(
+      `SELECT
+         learner_level,
+         learner_id,
+         learner_name_snapshot,
+         class_level_snapshot,
+         stream_snapshot,
+         residence_type,
+         academic_year,
+         term,
+         expected_amount_snapshot,
+         opening_balance_snapshot,
+         amount_paid
+       FROM accounts_learner_payments
+       WHERE academic_year < ?
+          OR (academic_year = ? AND FIELD(term, 'Term 1','Term 2','Term 3') <= FIELD(?, 'Term 1','Term 2','Term 3'))
+       ORDER BY learner_level, learner_id, academic_year, FIELD(term, 'Term 1','Term 2','Term 3')`,
+      [currentPeriod.year, currentPeriod.year, currentPeriod.term]
+    );
+    return res.json({ ...buildAccountsArrearsAging(rows || [], currentPeriod), current_period: currentPeriod });
+  } catch (error) {
+    console.error("Accounts arrears aging error:", error);
+    return res.status(500).json({ message: "Failed to calculate arrears aging" });
+  }
+});
+
+router.get("/fee-change-history", requireAccountsOwner, async (_req, res) => {
+  try {
+    await ensureAccountsSchemaReady();
+    const [rows] = await pool.query(
+      `SELECT *
+       FROM accounts_fee_setting_history
+       ORDER BY created_at DESC, id DESC
+       LIMIT 100`
+    );
+    return res.json({ changes: rows || [] });
+  } catch (error) {
+    console.error("Accounts fee history error:", error);
+    return res.status(500).json({ message: "Failed to load fee-change history" });
+  }
+});
+
 router.get("/insights/today", async (_req, res) => {
   try {
     await ensureAccountsSchemaReady();
@@ -1438,9 +1917,15 @@ router.get("/insights/corrections", async (_req, res) => {
          amount_change,
          transaction_type,
          recorded_by_name,
+         reason,
+         review_status,
+         reviewed_by,
+         reviewed_at,
+         review_note,
          created_at
        FROM accounts_payment_transactions
        WHERE transaction_type IN ('payment_corrected','payment_cleared')
+         AND review_status = 'open'
          AND academic_year = ? AND term = ?
        ORDER BY created_at DESC, id DESC
        LIMIT 10`,
@@ -1577,6 +2062,7 @@ router.get("/learners", async (req, res) => {
          alp.expected_amount_snapshot,
          alp.opening_balance_snapshot,
          alp.amount_paid,
+         alp.row_version,
          COALESCE(staff.name, alp.updated_by) AS updated_by,
          alp.updated_at
        FROM accounts_learner_payments alp
@@ -1599,6 +2085,7 @@ router.get("/learners", async (req, res) => {
         opening_balance: Number(payment?.opening_balance_snapshot || 0),
         total_due: Number(payment?.opening_balance_snapshot || 0) + Number(payment?.expected_amount_snapshot || 0),
         amount_paid: payment?.amount_paid ?? null,
+        row_version: Number(payment?.row_version || 1),
         payment_updated_by: payment?.updated_by || null,
         payment_updated_at: payment?.updated_at || null,
       };
@@ -1732,20 +2219,64 @@ router.put("/fee-settings", requireAccountsOwner, async (req, res) => {
   const scope = parseScope(req.body);
   const dayAmount = parseMoneyAmount(req.body?.day_amount);
   const boardingAmount = parseMoneyAmount(req.body?.boarding_amount);
+  const changeReason = normalizeAccountsReason(req.body?.change_reason);
+  const confirmedChange = req.body?.confirm_fee_change === true;
   if (!scope || dayAmount === null || boardingAmount === null) {
     return res.status(400).json({ message: "Enter valid Day and Boarding term amounts" });
   }
 
+  const connection = await pool.getConnection();
+  let transactionStarted = false;
   try {
     await ensureAccountsSchemaReady();
-    const currentPeriod = await loadCurrentAccountsPeriod();
+    const currentPeriod = await loadCurrentAccountsPeriod(connection);
     if (!accountsPeriodMatches(scope, currentPeriod)) {
       return sendAccountsPeriodChanged(res, currentPeriod);
     }
     if (currentPeriod.is_read_only) {
       return sendAccountsPeriodClosed(res, currentPeriod);
     }
-    await pool.query(
+
+    const [[existingFeeSetting]] = await connection.query(
+      `SELECT day_amount, boarding_amount
+       FROM accounts_fee_settings
+       WHERE academic_year = ? AND term = ? AND class_level = ? AND stream = ?
+       LIMIT 1`,
+      [scope.year, scope.term, scope.classLevel, scope.stream]
+    );
+    const [[paymentActivity]] = await connection.query(
+      `SELECT
+         COUNT(*) AS learner_count,
+         SUM(CASE WHEN amount_paid IS NOT NULL THEN 1 ELSE 0 END) AS recorded_count
+       FROM accounts_learner_payments
+       WHERE academic_year = ? AND term = ?
+         AND class_level_snapshot = ? AND stream_snapshot = ?`,
+      [scope.year, scope.term, scope.classLevel, scope.stream]
+    );
+    const feeChanged = Boolean(existingFeeSetting) && (
+      Number(existingFeeSetting.day_amount) !== Number(dayAmount) ||
+      Number(existingFeeSetting.boarding_amount) !== Number(boardingAmount)
+    );
+    const recordedCount = Number(paymentActivity?.recorded_count || 0);
+
+    if (feeChanged && (!confirmedChange || !isValidAccountsReason(changeReason))) {
+      return res.status(409).json({
+        code: "ACCOUNTS_FEE_CHANGE_CONFIRMATION_REQUIRED",
+        message: "Confirm the new fee rates and explain why the existing setup is changing.",
+        details: {
+          previous_day_amount: Number(existingFeeSetting.day_amount || 0),
+          previous_boarding_amount: Number(existingFeeSetting.boarding_amount || 0),
+          new_day_amount: dayAmount,
+          new_boarding_amount: boardingAmount,
+          affected_learners: Number(paymentActivity?.learner_count || 0),
+          recorded_learners: recordedCount,
+        },
+      });
+    }
+
+    await connection.beginTransaction();
+    transactionStarted = true;
+    await connection.query(
       `INSERT INTO accounts_fee_settings
         (academic_year, term, class_level, stream, day_amount, boarding_amount, updated_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1764,39 +2295,78 @@ router.put("/fee-settings", requireAccountsOwner, async (req, res) => {
       ]
     );
 
-    const learners = await loadScopedLearners(pool, scope.classLevel, scope.stream);
-    await ensureAccountsLedgerRows(pool, currentPeriod, learners);
-    await pool.query(
-      `UPDATE accounts_learner_payments
-       SET expected_amount_snapshot = CASE
-         WHEN residence_type = 'Boarding' THEN ?
-         ELSE ?
-       END
-       WHERE academic_year = ? AND term = ?
-         AND class_level_snapshot = ? AND stream_snapshot = ?`,
-      [boardingAmount, dayAmount, scope.year, scope.term, scope.classLevel, scope.stream]
-    );
+    const learners = await loadScopedLearners(connection, scope.classLevel, scope.stream);
+    await ensureAccountsLedgerRows(connection, currentPeriod, learners);
+    if (!existingFeeSetting || feeChanged) {
+      await connection.query(
+        `UPDATE accounts_learner_payments
+         SET expected_amount_snapshot = CASE
+           WHEN residence_type = 'Boarding' THEN ?
+           ELSE ?
+         END,
+         row_version = row_version + 1
+         WHERE academic_year = ? AND term = ?
+           AND class_level_snapshot = ? AND stream_snapshot = ?`,
+        [boardingAmount, dayAmount, scope.year, scope.term, scope.classLevel, scope.stream]
+      );
+    }
 
-    await logAccountsAudit(
-      req,
-      "UPDATE_FEE_SETTING",
-      `Updated ${scope.classLevel} ${scope.stream} fees for ${scope.term} ${scope.year}`
-    );
+    if (!existingFeeSetting || feeChanged) {
+      await connection.query(
+        `INSERT INTO accounts_fee_setting_history
+          (academic_year, term, class_level, stream, previous_day_amount,
+           previous_boarding_amount, new_day_amount, new_boarding_amount,
+           affected_learner_count, changed_by, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          scope.year,
+          scope.term,
+          scope.classLevel,
+          scope.stream,
+          existingFeeSetting?.day_amount ?? null,
+          existingFeeSetting?.boarding_amount ?? null,
+          dayAmount,
+          boardingAmount,
+          Number(paymentActivity?.learner_count || learners.length || 0),
+          String(req.accountsAdmin?.name || req.accountsAdmin?.username || "Accounts Owner").slice(0, 160),
+          existingFeeSetting ? changeReason : "Initial fee setup",
+        ]
+      );
+    }
+
+    await connection.commit();
+    transactionStarted = false;
+
+    try {
+      await logAccountsAudit(
+        req,
+        "UPDATE_FEE_SETTING",
+        `${existingFeeSetting ? "Updated" : "Configured"} ${scope.classLevel} ${scope.stream} fees for ${scope.term} ${scope.year}` +
+          (feeChanged ? `; reason: ${changeReason}` : "")
+      );
+    } catch (auditError) {
+      console.error("Accounts fee setting audit log error:", auditError);
+    }
     return res.json({ success: true, day_amount: dayAmount, boarding_amount: boardingAmount });
   } catch (error) {
+    if (transactionStarted) await connection.rollback().catch(() => {});
     console.error("Accounts fee setting error:", error);
     return res.status(500).json({ message: "Failed to save fee settings" });
+  } finally {
+    connection.release();
   }
 });
 
 router.put("/payments/batch", async (req, res) => {
   const scope = parseScope(req.body);
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+  const correctionReason = normalizeAccountsReason(req.body?.correction_reason);
   if (!scope || rows.length === 0 || rows.length > 500) {
     return res.status(400).json({ message: "Choose a valid register and at least one learner" });
   }
 
   const connection = await pool.getConnection();
+  let transactionStarted = false;
   try {
     await ensureAccountsSchemaReady();
     const currentPeriod = await loadCurrentAccountsPeriod(connection);
@@ -1831,13 +2401,21 @@ router.put("/payments/batch", async (req, res) => {
       const learner = learnersById.get(learnerId);
       const residenceType = normalizeResidenceType(row?.residence_type);
       const amountPaid = parseMoneyAmount(row?.amount_paid, { nullable: true });
-      if (!learner || !residenceType || (row?.amount_paid !== "" && row?.amount_paid != null && amountPaid === null)) {
+      const rowVersion = Number(row?.row_version);
+      if (
+        !learner ||
+        !residenceType ||
+        !Number.isInteger(rowVersion) ||
+        rowVersion < 1 ||
+        (row?.amount_paid !== "" && row?.amount_paid != null && amountPaid === null)
+      ) {
         throw new Error("INVALID_PAYMENT_ROW");
       }
       return {
         learner,
         residenceType,
         amountPaid,
+        rowVersion,
         expectedAmount: Number(
           residenceType === "Boarding" ? feeSetting.boarding_amount : feeSetting.day_amount
         ),
@@ -1848,9 +2426,11 @@ router.put("/payments/batch", async (req, res) => {
     }
 
     await connection.beginTransaction();
+    transactionStarted = true;
     const learnerIds = normalizedRows.map((row) => Number(row.learner.id));
     const [existingPaymentRows] = await connection.query(
-      `SELECT learner_id, amount_paid
+      `SELECT learner_id, learner_name_snapshot, residence_type, amount_paid,
+         opening_balance_snapshot, expected_amount_snapshot, row_version
        FROM accounts_learner_payments
        WHERE learner_level = ?
          AND academic_year = ?
@@ -1859,17 +2439,69 @@ router.put("/payments/batch", async (req, res) => {
        FOR UPDATE`,
       [learnerLevel, scope.year, scope.term, learnerIds]
     );
-    const previousPayments = new Map(
-      (existingPaymentRows || []).map((row) => [
-        Number(row.learner_id),
-        row.amount_paid === null ? null : Number(row.amount_paid),
-      ])
-    );
+    const previousPayments = new Map((existingPaymentRows || []).map((row) => [
+      Number(row.learner_id),
+      {
+        amountPaid: row.amount_paid === null ? null : Number(row.amount_paid),
+        openingBalance: Number(row.opening_balance_snapshot || 0),
+        expectedAmount: Number(row.expected_amount_snapshot || 0),
+        rowVersion: Number(row.row_version || 1),
+        residenceType: row.residence_type,
+        learnerName: row.learner_name_snapshot,
+      },
+    ]));
+
+    const conflicts = normalizedRows.filter((row) => {
+      const current = previousPayments.get(Number(row.learner.id));
+      return !current || isAccountsRowVersionStale(row.rowVersion, current.rowVersion);
+    });
+    if (conflicts.length) {
+      throw createAccountsRouteError("ACCOUNTS_ROW_CONFLICT", {
+        learners: conflicts.map((row) => ({
+          learner_id: Number(row.learner.id),
+          learner_name: row.learner.learner_name,
+          amount_paid: previousPayments.get(Number(row.learner.id))?.amountPaid ?? null,
+          residence_type: previousPayments.get(Number(row.learner.id))?.residenceType || "Day",
+          row_version: previousPayments.get(Number(row.learner.id))?.rowVersion || 1,
+        })),
+      });
+    }
 
     for (const row of normalizedRows) {
-      const previousAmount = previousPayments.has(Number(row.learner.id))
-        ? previousPayments.get(Number(row.learner.id))
-        : null;
+      const current = previousPayments.get(Number(row.learner.id));
+      const totalDue = Math.max(0, current.openingBalance + row.expectedAmount);
+      const overpayment = row.amountPaid == null
+        ? 0
+        : getAccountsOverpayment(row.amountPaid, totalDue);
+      if (overpayment > 0) {
+        throw createAccountsRouteError("ACCOUNTS_OVERPAYMENT", {
+          learner_id: Number(row.learner.id),
+          learner_name: row.learner.learner_name,
+          amount_paid: row.amountPaid,
+          total_due: totalDue,
+          overpayment,
+        });
+      }
+
+      const transaction = buildPaymentTransaction(current.amountPaid, row.amountPaid);
+      const isCorrection = ["payment_corrected", "payment_cleared"].includes(transaction?.type);
+      if (isCorrection && !["accounts_owner", "accounts_admin"].includes(req.accountsAdmin?.role)) {
+        throw createAccountsRouteError("ACCOUNTS_CORRECTION_OWNER_REQUIRED", {
+          learner_id: Number(row.learner.id),
+          learner_name: row.learner.learner_name,
+        });
+      }
+      if (isCorrection && !isValidAccountsReason(correctionReason)) {
+        throw createAccountsRouteError("ACCOUNTS_CORRECTION_REASON_REQUIRED", {
+          learner_id: Number(row.learner.id),
+          learner_name: row.learner.learner_name,
+        });
+      }
+    }
+
+    for (const row of normalizedRows) {
+      const current = previousPayments.get(Number(row.learner.id));
+      const previousAmount = current.amountPaid;
       const transaction = buildPaymentTransaction(previousAmount, row.amountPaid);
 
       await connection.query(
@@ -1885,6 +2517,7 @@ router.put("/payments/batch", async (req, res) => {
            residence_type = VALUES(residence_type),
            expected_amount_snapshot = VALUES(expected_amount_snapshot),
            amount_paid = VALUES(amount_paid),
+           row_version = row_version + 1,
            updated_by = VALUES(updated_by)`,
         [
           learnerLevel,
@@ -1907,8 +2540,8 @@ router.put("/payments/batch", async (req, res) => {
             (learner_level, learner_id, learner_name_snapshot, class_level_snapshot,
              stream_snapshot, academic_year, term, residence_type, previous_amount,
              new_amount, amount_change, transaction_type, recorded_by_user_id,
-             recorded_by_role, recorded_by_name)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             recorded_by_role, recorded_by_name, reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             learnerLevel,
             row.learner.id,
@@ -1925,22 +2558,59 @@ router.put("/payments/batch", async (req, res) => {
             Number.isInteger(actorId) && actorId > 0 ? actorId : null,
             actorRole,
             actorName,
+            ["payment_corrected", "payment_cleared"].includes(transaction.type)
+              ? correctionReason
+              : null,
           ]
         );
       }
     }
     await connection.commit();
+    transactionStarted = false;
 
-    await logAccountsAudit(
-      req,
-      "SAVE_PAYMENTS",
-      `${actorName} saved ${normalizedRows.length} learner account row(s) for ${scope.classLevel} ${scope.stream}, ${scope.term} ${scope.year}`
-    );
+    try {
+      await logAccountsAudit(
+        req,
+        "SAVE_PAYMENTS",
+        `${actorName} saved ${normalizedRows.length} learner account row(s) for ${scope.classLevel} ${scope.stream}, ${scope.term} ${scope.year}` +
+          (correctionReason ? `; correction reason: ${correctionReason}` : "")
+      );
+    } catch (auditError) {
+      console.error("Accounts payment audit log error:", auditError);
+    }
     return res.json({ success: true, saved: normalizedRows.length, saved_by: actorName });
   } catch (error) {
-    await connection.rollback().catch(() => {});
+    if (transactionStarted) await connection.rollback().catch(() => {});
     if (error?.message === "INVALID_PAYMENT_ROW") {
       return res.status(400).json({ message: "One or more learner payment rows are invalid" });
+    }
+    if (error?.code === "ACCOUNTS_ROW_CONFLICT") {
+      return res.status(409).json({
+        code: error.code,
+        message: "One or more learner accounts changed after this register was opened. The latest values must be loaded before saving.",
+        details: error.details,
+      });
+    }
+    if (error?.code === "ACCOUNTS_OVERPAYMENT") {
+      return res.status(422).json({
+        code: error.code,
+        message: `${error.details.learner_name} cannot be saved above the total amount due.`,
+        details: error.details,
+      });
+    }
+    if (error?.code === "ACCOUNTS_CORRECTION_OWNER_REQUIRED") {
+      return res.status(403).json({
+        code: error.code,
+        message: `Only the Accounts Owner can reduce or clear ${error.details.learner_name}'s recorded payment.`,
+        details: error.details,
+      });
+    }
+    if (error?.code === "ACCOUNTS_CORRECTION_REASON_REQUIRED") {
+      return res.status(400).json({
+        code: error.code,
+        message: "Enter a correction reason of at least five characters.",
+        details: error.details,
+      });
     }
     console.error("Accounts payment save error:", error);
     return res.status(500).json({ message: "Failed to save learner payments" });

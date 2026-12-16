@@ -34,6 +34,107 @@ export const parseMoneyAmount = (value, { nullable = false } = {}) => {
   return Number(amount.toFixed(2));
 };
 
+export const normalizeAccountsReason = (value = "") =>
+  String(value || "").trim().replace(/\s+/g, " ").slice(0, 500);
+
+export const isValidAccountsReason = (value = "") =>
+  normalizeAccountsReason(value).length >= 5;
+
+export const isAccountsRowVersionStale = (submittedVersion, currentVersion) => {
+  const submitted = Number(submittedVersion);
+  const current = Number(currentVersion);
+  return !Number.isInteger(submitted) || submitted < 1 || submitted !== current;
+};
+
+export const getAccountsOverpayment = (amountPaid, totalDue) => {
+  const paid = Number(amountPaid);
+  const due = Math.max(0, Number(totalDue || 0));
+  if (!Number.isFinite(paid) || paid <= due) return 0;
+  return Number((paid - due).toFixed(2));
+};
+
+const getTermOrdinal = (year, term) => {
+  const termIndex = ACCOUNTS_TERMS.indexOf(normalizeAccountsTerm(term));
+  const numericYear = Number(year);
+  if (!Number.isInteger(numericYear) || termIndex < 0) return null;
+  return numericYear * ACCOUNTS_TERMS.length + termIndex;
+};
+
+export const buildAccountsArrearsAging = (rows = [], currentPeriod = {}) => {
+  const currentOrdinal = getTermOrdinal(currentPeriod.year, currentPeriod.term);
+  if (currentOrdinal === null) {
+    return { summary: { total: 0, current: 0, one_term: 0, two_terms: 0, three_plus_terms: 0, learners: 0 }, learners: [] };
+  }
+
+  const ledgers = new Map();
+  for (const row of rows) {
+    const ordinal = getTermOrdinal(row.academic_year, row.term);
+    if (ordinal === null || ordinal > currentOrdinal) continue;
+    const key = `${row.learner_level}:${Number(row.learner_id)}`;
+    if (!ledgers.has(key)) ledgers.set(key, []);
+    ledgers.get(key).push({ ...row, ordinal });
+  }
+
+  const learners = [];
+  const summary = { total: 0, current: 0, one_term: 0, two_terms: 0, three_plus_terms: 0, learners: 0 };
+
+  for (const ledgerRows of ledgers.values()) {
+    ledgerRows.sort((left, right) => left.ordinal - right.ordinal);
+    const buckets = [];
+    for (const row of ledgerRows) {
+      const knownOutstanding = buckets.reduce((sum, bucket) => sum + bucket.amount, 0);
+      const openingBalance = Math.max(0, Number(row.opening_balance_snapshot || 0));
+      if (openingBalance > knownOutstanding) {
+        buckets.push({ ordinal: row.ordinal - 3, amount: openingBalance - knownOutstanding });
+      }
+
+      const expected = Math.max(0, Number(row.expected_amount_snapshot || 0));
+      if (expected > 0) buckets.push({ ordinal: row.ordinal, amount: expected });
+
+      let payment = Math.max(0, Number(row.amount_paid || 0));
+      for (const bucket of buckets) {
+        if (payment <= 0) break;
+        const applied = Math.min(bucket.amount, payment);
+        bucket.amount -= applied;
+        payment -= applied;
+      }
+    }
+
+    const aged = { current: 0, one_term: 0, two_terms: 0, three_plus_terms: 0 };
+    let total = 0;
+    for (const bucket of buckets) {
+      if (bucket.amount <= 0) continue;
+      const age = Math.max(0, currentOrdinal - bucket.ordinal);
+      const field = age === 0 ? "current" : age === 1 ? "one_term" : age === 2 ? "two_terms" : "three_plus_terms";
+      aged[field] += bucket.amount;
+      total += bucket.amount;
+    }
+    if (total <= 0) continue;
+
+    const latest = ledgerRows[ledgerRows.length - 1];
+    const learner = {
+      learner_level: latest.learner_level,
+      learner_id: Number(latest.learner_id),
+      learner_name: latest.learner_name_snapshot,
+      class_level: latest.class_level_snapshot,
+      stream: latest.stream_snapshot,
+      residence_type: latest.residence_type,
+      ...aged,
+      total,
+    };
+    learners.push(learner);
+    summary.learners += 1;
+    summary.total += total;
+    summary.current += aged.current;
+    summary.one_term += aged.one_term;
+    summary.two_terms += aged.two_terms;
+    summary.three_plus_terms += aged.three_plus_terms;
+  }
+
+  learners.sort((left, right) => right.total - left.total || left.learner_name.localeCompare(right.learner_name));
+  return { summary, learners };
+};
+
 export const buildPaymentTransaction = (previousAmount, nextAmount) => {
   const previous = previousAmount === null || previousAmount === undefined
     ? null

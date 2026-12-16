@@ -60,6 +60,7 @@ export default function AccountsCorrectionAlerts({ filters, refreshKey = 0, onSe
               <span>{entry.class_level} {entry.stream} · {entry.term} {entry.academic_year}</span>
               <strong>{entry.transaction_type === "payment_cleared" ? "Payment cleared" : `${money.format(Math.abs(Number(entry.amount_change || 0)))} reduced`}</strong>
               <small>By {entry.recorded_by_name} · {formatTimestamp(entry.created_at)}</small>
+              {entry.reason ? <p className="accounts-transaction-reason">Reason: {entry.reason}</p> : null}
             </article>
           ))}
         </div>

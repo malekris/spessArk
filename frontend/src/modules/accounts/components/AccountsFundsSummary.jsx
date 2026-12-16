@@ -26,6 +26,7 @@ export default function AccountsFundsSummary({ term, year, refreshKey = 0 }) {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
   const numericYear = Number(year);
   const validScope = Boolean(
     term && Number.isInteger(numericYear) && numericYear >= 2020 && numericYear <= 2100
@@ -57,16 +58,16 @@ export default function AccountsFundsSummary({ term, year, refreshKey = 0 }) {
   const visibleLoading = validScope && (loading || !visibleSummary) && !error;
 
   return (
-    <section className="accounts-funds-summary" aria-labelledby="accounts-funds-title">
+    <section className={`accounts-funds-summary ${collapsed ? "is-collapsed" : ""}`} aria-labelledby="accounts-funds-title">
       <header className="accounts-funds-header">
         <div>
           <span>School collections</span>
           <h2 id="accounts-funds-title">Funds Summary</h2>
         </div>
-        <strong>{term} {year}</strong>
+        <div className="accounts-collapsible-actions"><strong>{term} {year}</strong><button type="button" aria-expanded={!collapsed} aria-controls="accounts-funds-body" onClick={() => setCollapsed((current) => !current)}>{collapsed ? "Show" : "Hide"}</button></div>
       </header>
 
-      {validScope && error ? (
+      <div className="accounts-collapsible-body" id="accounts-funds-body">{validScope && error ? (
         <div className="accounts-funds-error" role="alert">{error}</div>
       ) : (
         <div className="accounts-funds-grid" aria-busy={visibleLoading}>
@@ -92,7 +93,7 @@ export default function AccountsFundsSummary({ term, year, refreshKey = 0 }) {
             <strong>{visibleLoading ? "-" : Number(visibleSummary?.not_paid_entries || 0).toLocaleString("en-UG")}</strong>
           </div>
         </div>
-      )}
+      )}</div>
     </section>
   );
 }

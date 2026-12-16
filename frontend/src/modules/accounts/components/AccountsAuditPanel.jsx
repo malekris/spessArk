@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { accountsRequest } from "../api";
-import AccountsStaffManager from "./AccountsStaffManager";
 
 const ACTION_LABELS = {
   ACCOUNTS_LOGIN: "Signed in",
@@ -12,6 +11,8 @@ const ACTION_LABELS = {
   ACCOUNTS_PROFILE_PHOTO: "Updated profile photo",
   ACCOUNTS_UPDATE_FEE_SETTING: "Updated fee setup",
   ACCOUNTS_SAVE_PAYMENTS: "Saved learner payments",
+  ACCOUNTS_RECONCILIATION: "Reconciled daily collections",
+  ACCOUNTS_CORRECTION_REVIEW: "Reviewed payment correction",
 };
 
 const formatAction = (action) =>
@@ -35,7 +36,7 @@ const formatAuditDate = (value) => {
   });
 };
 
-export default function AccountsAuditPanel({ isOwner = false }) {
+export default function AccountsAuditPanel() {
   const [logs, setLogs] = useState([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -67,7 +68,6 @@ export default function AccountsAuditPanel({ isOwner = false }) {
 
   return (
     <section className="accounts-audit-panel" aria-labelledby="accounts-audit-title">
-      {isOwner ? <AccountsStaffManager onChanged={() => loadAudit(1)} /> : null}
       <div className="accounts-audit-header">
         <div>
           <span>Protected history</span>

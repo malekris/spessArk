@@ -62,6 +62,7 @@ export async function accountsRequest(path, options = {}) {
     const error = new Error(body?.message || "Accounts request failed");
     error.status = response.status;
     error.code = body?.code;
+    error.details = body?.details || null;
     throw error;
   }
   return body;

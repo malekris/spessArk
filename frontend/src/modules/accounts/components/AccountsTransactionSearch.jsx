@@ -78,6 +78,7 @@ export default function AccountsTransactionSearch({ filters, refreshKey = 0, onS
               <span>{entry.class_level} {entry.stream} · {entry.term} {entry.academic_year}</span>
               <strong className={Number(entry.amount_change || 0) < 0 ? "is-negative" : ""}>{describeAmount(entry)}</strong>
               <small>By {entry.recorded_by_name} · {formatTimestamp(entry.created_at)}</small>
+              {entry.reason ? <p className="accounts-transaction-reason">Reason: {entry.reason}</p> : null}
             </article>
           ))}
         </div>

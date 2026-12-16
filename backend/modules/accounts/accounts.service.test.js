@@ -2,12 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildFeesUpdateTracker,
+  buildAccountsArrearsAging,
   buildPaymentTransaction,
+  getAccountsOverpayment,
   getLearnerLevelForClass,
+  isAccountsRowVersionStale,
   isValidAccountsEmail,
   isValidAccountsPassword,
+  isValidAccountsReason,
   normalizeAccountsClass,
   normalizeAccountsEmail,
+  normalizeAccountsReason,
   normalizeAccountsTerm,
   normalizeResidenceType,
   parseMoneyAmount,
@@ -59,6 +64,31 @@ test("describes payment changes for the transaction ledger", () => {
     amountChange: -50_000,
   });
   assert.equal(buildPaymentTransaction(50_000, 50_000), null);
+});
+
+test("validates protected Accounts changes", () => {
+  assert.equal(normalizeAccountsReason("  Cash   receipt corrected  "), "Cash receipt corrected");
+  assert.equal(isValidAccountsReason("valid reason"), true);
+  assert.equal(isValidAccountsReason("no"), false);
+  assert.equal(isAccountsRowVersionStale(4, 4), false);
+  assert.equal(isAccountsRowVersionStale(3, 4), true);
+  assert.equal(isAccountsRowVersionStale(undefined, 4), true);
+  assert.equal(getAccountsOverpayment(130_000, 130_000), 0);
+  assert.equal(getAccountsOverpayment(150_000, 130_000), 20_000);
+});
+
+test("ages arrears with oldest fees cleared first", () => {
+  const result = buildAccountsArrearsAging([
+    { learner_level: "O_LEVEL", learner_id: 1, learner_name_snapshot: "Sara", class_level_snapshot: "S2", stream_snapshot: "North", residence_type: "Day", academic_year: 2026, term: "Term 1", opening_balance_snapshot: 0, expected_amount_snapshot: 100, amount_paid: 40 },
+    { learner_level: "O_LEVEL", learner_id: 1, learner_name_snapshot: "Sara", class_level_snapshot: "S2", stream_snapshot: "North", residence_type: "Day", academic_year: 2026, term: "Term 2", opening_balance_snapshot: 60, expected_amount_snapshot: 100, amount_paid: 80 },
+    { learner_level: "O_LEVEL", learner_id: 1, learner_name_snapshot: "Sara", class_level_snapshot: "S2", stream_snapshot: "North", residence_type: "Day", academic_year: 2026, term: "Term 3", opening_balance_snapshot: 80, expected_amount_snapshot: 100, amount_paid: 50 },
+  ], { year: 2026, term: "Term 3" });
+
+  assert.equal(result.summary.total, 130);
+  assert.equal(result.summary.two_terms, 0);
+  assert.equal(result.summary.one_term, 30);
+  assert.equal(result.summary.current, 100);
+  assert.equal(result.learners[0].learner_name, "Sara");
 });
 
 test("groups fee updates by class and keeps Not Paid learners updated", () => {

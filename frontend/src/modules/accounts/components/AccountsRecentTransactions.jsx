@@ -42,6 +42,7 @@ export default function AccountsRecentTransactions({ term, year, refreshKey = 0 
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
 
   const loadTransactions = useCallback(async () => {
     if (!term || !year) return;
@@ -68,16 +69,16 @@ export default function AccountsRecentTransactions({ term, year, refreshKey = 0 
   }, [loadTransactions, refreshKey]);
 
   return (
-    <section className="accounts-recent-transactions" aria-labelledby="accounts-recent-transactions-title">
+    <section className={`accounts-recent-transactions ${collapsed ? "is-collapsed" : ""}`} aria-labelledby="accounts-recent-transactions-title">
       <header className="accounts-recent-transactions-header">
         <div>
           <span>Live Ledger</span>
           <h2 id="accounts-recent-transactions-title">Last five transactions</h2>
         </div>
-        <strong>{term && year ? `${term} ${year}` : `${transactions.length}/5`}</strong>
+        <div className="accounts-collapsible-actions"><strong>{term && year ? `${term} ${year}` : `${transactions.length}/5`}</strong><button type="button" aria-expanded={!collapsed} aria-controls="accounts-transactions-body" onClick={() => setCollapsed((current) => !current)}>{collapsed ? "Show" : "Hide"}</button></div>
       </header>
 
-      {loading ? (
+      <div className="accounts-collapsible-body" id="accounts-transactions-body">{loading ? (
         <div className="accounts-transactions-state">Loading recent transactions...</div>
       ) : transactions.length ? (
         <div className="accounts-transactions-list" aria-live="polite">
@@ -107,7 +108,7 @@ export default function AccountsRecentTransactions({ term, year, refreshKey = 0 
         <div className="accounts-transactions-state">No fee transactions have been recorded yet.</div>
       )}
 
-      {error ? <p className="accounts-transactions-error" role="status">{error}</p> : null}
+      {error ? <p className="accounts-transactions-error" role="status">{error}</p> : null}</div>
     </section>
   );
 }

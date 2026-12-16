@@ -1,0 +1,18 @@
+.vine-games-verified {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #1d9bf0;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.vine-games-verified-special { background: #ef4444; }
+.vine-games-player-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.vine-games-player-name strong { min-width: 0; }

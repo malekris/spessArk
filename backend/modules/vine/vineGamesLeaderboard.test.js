@@ -9,7 +9,7 @@ test('leaderboard returns each player’s highest score and filters private, hid
     calls.push({ sql, params });
     if (sql.includes('SELECT plays.id')) return [Array.from({ length: 21 }, (_, index) => ({ id: 30 - index, game: 'runner', username: 'player', display_name: 'Player', avatar_url: null, played_at: '2026-12-14T12:00:00Z' }))];
     if (sql.includes('SELECT game, best_score, game_state')) return [[{ game: 'garden', best_score: 30, game_state: JSON.stringify({ plots: Array(9).fill(1), points: 30, style: 1 }) }]];
-    return sql.includes('SELECT u.username') ? [[{ username: 'player', display_name: 'Player', avatar_url: null, score: 80, game: 'runner' }]] : [[]];
+    return sql.includes('SELECT u.username') ? [[{ username: 'player', display_name: 'Player', avatar_url: null, is_verified: 1, score: 80, game: 'runner' }]] : [[]];
   } };
   const app = express();
   app.use(express.json());
@@ -20,8 +20,9 @@ test('leaderboard returns each player’s highest score and filters private, hid
   const base = `http://127.0.0.1:${server.address().port}`;
   const response = await fetch(`${base}/games/leaderboard`);
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).entries, [{ username: 'player', display_name: 'Player', avatar_url: null, score: 80, game: 'runner' }]);
+  assert.deepEqual((await response.json()).entries, [{ username: 'player', display_name: 'Player', avatar_url: null, is_verified: true, score: 80, game: 'runner' }]);
   const query = calls.find((call) => call.sql.includes('SELECT u.username'));
+  assert.match(query.sql, /u\.is_verified/);
   assert.match(query.sql, /progress\.runner_best/);
   assert.match(query.sql, /progress\.word_wins/);
   assert.match(query.sql, /progress\.memory_level/);

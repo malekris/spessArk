@@ -157,7 +157,7 @@ export default function createVineDelightRouter({
       const maxScore = `GREATEST(${measures.map(([, expression]) => expression).join(', ')})`;
       const scoreGame = measures.map(([game, expression]) => `WHEN ${expression} = ${maxScore} THEN '${game}'`).join(' ');
       const [rows] = await db.query(`
-        SELECT u.username, u.display_name, u.avatar_url,
+        SELECT u.username, u.display_name, u.avatar_url, u.is_verified,
           ${maxScore} AS score, CASE ${scoreGame} END AS game
         FROM vine_game_progress progress
         LEFT JOIN vine_game_extra_progress extra ON extra.user_id = progress.user_id
@@ -176,7 +176,7 @@ export default function createVineDelightRouter({
         ORDER BY score DESC, u.id ASC
         LIMIT 20
       `, [viewerId, viewerId]);
-      return res.json({ entries: rows.map((row) => ({ username: row.username, display_name: row.display_name || row.username, avatar_url: row.avatar_url, score: Number(row.score), game: row.game })) });
+      return res.json({ entries: rows.map((row) => ({ username: row.username, display_name: row.display_name || row.username, avatar_url: row.avatar_url, is_verified: Number(row.is_verified) === 1, score: Number(row.score), game: row.game })) });
     } catch (error) { console.error('Vine games leaderboard error:', error); return res.status(500).json({ message: 'Could not load leaderboard' }); }
   });
 

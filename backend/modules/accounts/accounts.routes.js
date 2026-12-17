@@ -33,6 +33,7 @@ import {
   isValidAccountsReason,
   normalizeAccountsClass,
   normalizeAccountsEmail,
+  normalizeAccountsLoginLocation,
   normalizeAccountsReason,
   normalizeAccountsTerm,
   normalizeResidenceType,
@@ -129,6 +130,18 @@ async function ensureAccountsSchemaReady() {
           term VARCHAR(20) NOT NULL,
           initialized_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (academic_year, term)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS accounts_login_locations (
+          audit_log_id BIGINT UNSIGNED NOT NULL,
+          latitude DECIMAL(10,7) NOT NULL,
+          longitude DECIMAL(10,7) NOT NULL,
+          accuracy_meters DECIMAL(12,2) DEFAULT NULL,
+          captured_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (audit_log_id),
+          KEY idx_accounts_login_location_captured (captured_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
       `);
 
@@ -443,12 +456,12 @@ const PAYMENT_ACTIVITY_SOURCE_SQL = `
     )
 `;
 
-async function logAccountsAudit(req, action, description, entityId = null) {
+async function logAccountsAudit(req, action, description, entityId = null, location = null) {
   const actorId = Number(req?.accountsAdmin?.id ?? 0);
   const auditUserId = req?.accountsAdmin?.role === "accounts_bursar"
     ? ACCOUNTS_AUDIT_STAFF_OFFSET + actorId
     : 0;
-  await logAuditEvent({
+  const auditLogId = await logAuditEvent({
     userId: auditUserId,
     userRole: "admin",
     action: action.startsWith("ACCOUNTS_") ? action : `ACCOUNTS_${action}`,
@@ -456,7 +469,26 @@ async function logAccountsAudit(req, action, description, entityId = null) {
     entityId,
     description,
     ipAddress: extractClientIp(req),
+    returnInsertId: true,
   });
+  if (location && Number.isInteger(Number(auditLogId)) && Number(auditLogId) > 0) {
+    try {
+      await pool.query(
+        `INSERT INTO accounts_login_locations
+          (audit_log_id, latitude, longitude, accuracy_meters)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           latitude = VALUES(latitude),
+           longitude = VALUES(longitude),
+           accuracy_meters = VALUES(accuracy_meters)`,
+        [auditLogId, location.latitude, location.longitude, location.accuracyMeters]
+      );
+    } catch (error) {
+      // Location context is useful, but it must never prevent a valid login.
+      console.error("Accounts login location write failed:", error?.code || error?.message || error);
+    }
+  }
+  return auditLogId;
 }
 
 const hasAccountsOwnerRole = (req) => (
@@ -820,6 +852,7 @@ router.post("/login", limitAccountsLogin, async (req, res) => {
 
   const username = String(req.body?.username || req.body?.email || "").trim();
   const password = String(req.body?.password || "");
+  const loginLocation = normalizeAccountsLoginLocation(req.body?.location);
 
   try {
     await ensureAccountsSchemaReady();
@@ -842,7 +875,13 @@ router.post("/login", limitAccountsLogin, async (req, res) => {
       );
 
       req.accountsAdmin = { id: 0, username: expectedUsername, name: "Accounts Owner", role: "accounts_owner" };
-      await logAccountsAudit(req, "LOGIN", `Accounts Owner login successful (${expectedUsername})`);
+      await logAccountsAudit(
+        req,
+        "LOGIN",
+        `Accounts Owner login successful (${expectedUsername})`,
+        null,
+        loginLocation
+      );
       return res.json({
         token,
         session_mode: sessionMode,
@@ -897,7 +936,13 @@ router.post("/login", limitAccountsLogin, async (req, res) => {
       name: bursar.name,
       role: "accounts_bursar",
     };
-    await logAccountsAudit(req, "LOGIN", `${bursar.name} signed in to SPESS Accounts`, bursar.id);
+    await logAccountsAudit(
+      req,
+      "LOGIN",
+      `${bursar.name} signed in to SPESS Accounts`,
+      bursar.id,
+      loginLocation
+    );
     return res.json({
       token,
       session_mode: sessionMode,
@@ -1290,11 +1335,16 @@ router.get("/audit", requireAccountsOwner, async (req, res) => {
            al.action,
            al.description,
            al.ip_address AS ipAddress,
+           location.latitude,
+           location.longitude,
+           location.accuracy_meters AS accuracyMeters,
            al.created_at AS createdAt,
            au.name AS staffName
          FROM audit_logs al
          LEFT JOIN accounts_users au
            ON au.id = al.user_id - ${ACCOUNTS_AUDIT_STAFF_OFFSET}
+         LEFT JOIN accounts_login_locations location
+           ON location.audit_log_id = al.id
          WHERE LEFT(al.action, 9) = 'ACCOUNTS_'
          ORDER BY al.created_at DESC, al.id DESC
          LIMIT ? OFFSET ?`,
@@ -1304,8 +1354,11 @@ router.get("/audit", requireAccountsOwner, async (req, res) => {
 
     const total = Number(countRow?.total || 0);
     return res.json({
-      logs: (rows || []).map(({ staffName, ...row }) => ({
+      logs: (rows || []).map(({ staffName, latitude, longitude, accuracyMeters, ...row }) => ({
         ...row,
+        latitude: latitude == null ? null : Number(latitude),
+        longitude: longitude == null ? null : Number(longitude),
+        accuracyMeters: accuracyMeters == null ? null : Number(accuracyMeters),
         actor: Number(row.userId) < ACCOUNTS_AUDIT_STAFF_OFFSET
           ? req.accountsAdmin?.username || "Accounts Owner"
           : staffName || "Bursar",

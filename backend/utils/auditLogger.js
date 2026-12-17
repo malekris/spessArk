@@ -45,6 +45,7 @@ export async function logAuditEvent({
   entityId = null,
   description = null,
   ipAddress = null,
+  returnInsertId = false,
 }) {
   try {
     const normalizedRole = VALID_ROLES.has(String(userRole).toLowerCase())
@@ -60,7 +61,7 @@ export async function logAuditEvent({
     const normalizedAction = trimOrNull(action, 100);
     if (!normalizedAction) return false;
 
-    await pool.query(
+    const [result] = await pool.query(
       `
       INSERT INTO audit_logs
         (user_id, user_role, action, entity_type, entity_id, description, ip_address)
@@ -77,7 +78,8 @@ export async function logAuditEvent({
       ]
     );
 
-    return true;
+    const insertId = Number(result?.insertId || 0);
+    return returnInsertId ? insertId : Boolean(insertId);
   } catch (err) {
     // Audit logs should not break business actions.
     console.error("Audit log write failed:", err?.code || err?.message || err);

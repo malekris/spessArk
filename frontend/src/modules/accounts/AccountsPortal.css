@@ -332,6 +332,12 @@
 .accounts-audit-entry-copy p { margin: .45rem 0 0; color: #3f4c46; font-size: .8rem; font-weight: 700; line-height: 1.45; }
 .accounts-audit-entry-copy small { display: block; margin-top: .55rem; color: var(--accounts-muted); font-size: .68rem; font-weight: 800; overflow-wrap: anywhere; }
 .accounts-audit-entry-copy .accounts-audit-actor strong { color: var(--accounts-green-dark); font-size: .72rem; }
+.accounts-audit-location { display: flex; flex-wrap: wrap; align-items: center; gap: .32rem .55rem; width: fit-content; max-width: 100%; margin-top: .55rem; padding: .5rem .6rem; border: 1px solid #b7d6ca; border-radius: 6px; background: #eef8f4; color: var(--accounts-green-dark); text-decoration: none; }
+.accounts-audit-location > span { font-size: .6rem; font-weight: 950; text-transform: uppercase; }
+.accounts-audit-location > strong { font-size: .7rem; overflow-wrap: anywhere; }
+.accounts-audit-location > small { margin: 0; color: var(--accounts-muted); font-size: .62rem; }
+.accounts-audit-location > b { font-size: .66rem; font-weight: 950; text-decoration: underline; text-underline-offset: 2px; }
+.accounts-audit-location:hover { border-color: var(--accounts-green); background: #e3f3ec; }
 .accounts-audit-pagination { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .55rem; margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--accounts-line); }
 .accounts-audit-pagination span { color: var(--accounts-muted); font-size: .72rem; font-weight: 900; text-align: center; }
 .accounts-settings-panel { padding: 1rem; border: 1px solid var(--accounts-line); border-top: 4px solid var(--accounts-green); border-radius: 8px; background: #fff; box-shadow: var(--accounts-shadow); }
@@ -812,6 +818,8 @@
 .accounts-app.theme-dark .accounts-staff-provision input { border-color: #3b5047; background: #101a16; color: #edf4f0; }
 .accounts-app.theme-dark .accounts-transactions-list { border-color: #30433a; }
 .accounts-app.theme-dark .accounts-transaction-row + .accounts-transaction-row { border-color: #30433a; }
+.accounts-app.theme-dark .accounts-audit-location { border-color: #35614f; background: #17372c; color: #bce7d6; }
+.accounts-app.theme-dark .accounts-audit-location:hover { border-color: #57987e; background: #1b4234; }
 .accounts-app.theme-dark .accounts-transaction-copy strong,
 .accounts-app.theme-dark .accounts-learner-name-button { color: #edf4f0; }
 .accounts-app.theme-dark .accounts-portal-card.is-active { border-color: color-mix(in srgb, var(--portal-accent) 55%, #30433a); background: color-mix(in srgb, var(--portal-accent) 9%, #131f1a); }

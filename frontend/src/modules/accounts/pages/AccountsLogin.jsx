@@ -19,6 +19,27 @@ async function publicAccountsRequest(path, body) {
   return payload;
 }
 
+const requestAccountsLoginLocation = () => new Promise((resolve) => {
+  if (!navigator.geolocation) {
+    resolve(null);
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => resolve({
+      latitude: Number(position.coords.latitude.toFixed(7)),
+      longitude: Number(position.coords.longitude.toFixed(7)),
+      accuracy: Number(position.coords.accuracy.toFixed(2)),
+    }),
+    () => resolve(null),
+    {
+      enableHighAccuracy: false,
+      timeout: 6000,
+      maximumAge: 5 * 60 * 1000,
+    }
+  );
+});
+
 export default function AccountsLogin() {
   const navigate = useNavigate();
   const initialParams = new URLSearchParams(window.location.search);
@@ -58,7 +79,12 @@ export default function AccountsLogin() {
     }
     try {
       setLoading(true);
-      const body = await publicAccountsRequest("/login", { ...loginForm, session_mode: getRequestedSessionMode() });
+      const location = await requestAccountsLoginLocation();
+      const body = await publicAccountsRequest("/login", {
+        ...loginForm,
+        session_mode: getRequestedSessionMode(),
+        location,
+      });
       setAccountsAuth(body.token, body.user);
       navigate("/ark/accounts", { replace: true });
     } catch (error) {

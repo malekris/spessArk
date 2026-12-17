@@ -12,6 +12,7 @@ import {
   isValidAccountsReason,
   normalizeAccountsClass,
   normalizeAccountsEmail,
+  normalizeAccountsLoginLocation,
   normalizeAccountsReason,
   normalizeAccountsTerm,
   normalizeResidenceType,
@@ -32,6 +33,20 @@ test("normalizes and validates bursar credentials", () => {
   assert.equal(isValidAccountsEmail("bursar"), false);
   assert.equal(isValidAccountsPassword("twelve-chars"), true);
   assert.equal(isValidAccountsPassword("short"), false);
+});
+
+test("normalizes optional Accounts login coordinates", () => {
+  assert.deepEqual(normalizeAccountsLoginLocation({
+    latitude: "0.123456789",
+    longitude: 32.987654321,
+    accuracy: 18.456,
+  }), {
+    latitude: 0.1234568,
+    longitude: 32.9876543,
+    accuracyMeters: 18.46,
+  });
+  assert.equal(normalizeAccountsLoginLocation({ latitude: 91, longitude: 32 }), null);
+  assert.equal(normalizeAccountsLoginLocation(null), null);
 });
 
 test("validates money without floating-point drift", () => {

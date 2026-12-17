@@ -27,6 +27,25 @@ export const isValidAccountsEmail = (value = "") =>
 
 export const isValidAccountsPassword = (value = "") => String(value || "").length >= 12;
 
+export const normalizeAccountsLoginLocation = (value) => {
+  const latitude = Number(value?.latitude);
+  const longitude = Number(value?.longitude);
+  const accuracy = Number(value?.accuracy);
+  if (
+    !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+    !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+  ) {
+    return null;
+  }
+  return {
+    latitude: Number(latitude.toFixed(7)),
+    longitude: Number(longitude.toFixed(7)),
+    accuracyMeters: Number.isFinite(accuracy) && accuracy >= 0
+      ? Number(Math.min(accuracy, 1_000_000).toFixed(2))
+      : null,
+  };
+};
+
 export const parseMoneyAmount = (value, { nullable = false } = {}) => {
   if (nullable && (value === "" || value === null || value === undefined)) return null;
   const amount = Number(value);

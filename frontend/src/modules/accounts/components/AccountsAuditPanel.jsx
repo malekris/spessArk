@@ -36,6 +36,25 @@ const formatAuditDate = (value) => {
   });
 };
 
+const hasAuditLocation = (log) => (
+  log?.latitude !== null && log?.latitude !== undefined &&
+  log?.longitude !== null && log?.longitude !== undefined &&
+  Number.isFinite(Number(log.latitude)) && Number.isFinite(Number(log.longitude))
+);
+
+const formatLocationAccuracy = (value) => {
+  if (value === null || value === undefined) return "";
+  const accuracy = Number(value);
+  if (!Number.isFinite(accuracy)) return "";
+  if (accuracy < 1000) return `Accuracy +/- ${Math.round(accuracy)} m`;
+  return `Accuracy +/- ${(accuracy / 1000).toFixed(1)} km`;
+};
+
+const getLocationMapUrl = (log) => {
+  const coordinates = `${Number(log.latitude).toFixed(7)},${Number(log.longitude).toFixed(7)}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`;
+};
+
 export default function AccountsAuditPanel() {
   const [logs, setLogs] = useState([]);
   const [page, setPage] = useState(1);
@@ -100,6 +119,20 @@ export default function AccountsAuditPanel() {
                 </div>
                 <p>{log.description || "Accounts activity recorded."}</p>
                 <small className="accounts-audit-actor"><strong>{log.actor || "Bursar"}</strong>{log.ipAddress ? ` · ${log.ipAddress}` : ""}</small>
+                {hasAuditLocation(log) ? (
+                  <a
+                    className="accounts-audit-location"
+                    href={getLocationMapUrl(log)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open sign-in location for ${log.actor || "Bursar"} in Google Maps`}
+                  >
+                    <span>Sign-in location</span>
+                    <strong>{Number(log.latitude).toFixed(5)}, {Number(log.longitude).toFixed(5)}</strong>
+                    {formatLocationAccuracy(log.accuracyMeters) ? <small>{formatLocationAccuracy(log.accuracyMeters)}</small> : null}
+                    <b>Open map</b>
+                  </a>
+                ) : null}
               </div>
             </article>
           ))}

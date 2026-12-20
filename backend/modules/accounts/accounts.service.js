@@ -28,9 +28,12 @@ export const isValidAccountsEmail = (value = "") =>
 export const isValidAccountsPassword = (value = "") => String(value || "").length >= 12;
 
 export const normalizeAccountsLoginLocation = (value) => {
+  if (!value || typeof value !== "object" ||
+      value.latitude == null || value.longitude == null ||
+      value.latitude === "" || value.longitude === "") return null;
   const latitude = Number(value?.latitude);
   const longitude = Number(value?.longitude);
-  const accuracy = Number(value?.accuracy);
+  const accuracy = value.accuracy == null || value.accuracy === "" ? NaN : Number(value.accuracy);
   if (
     !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
     !Number.isFinite(longitude) || longitude < -180 || longitude > 180

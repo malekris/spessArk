@@ -338,6 +338,7 @@
 .accounts-audit-location > small { margin: 0; color: var(--accounts-muted); font-size: .62rem; }
 .accounts-audit-location > b { font-size: .66rem; font-weight: 950; text-decoration: underline; text-underline-offset: 2px; }
 .accounts-audit-location:hover { border-color: var(--accounts-green); background: #e3f3ec; }
+.accounts-audit-location-unavailable { display: block; margin-top: .45rem; color: var(--accounts-muted); }
 .accounts-audit-pagination { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .55rem; margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--accounts-line); }
 .accounts-audit-pagination span { color: var(--accounts-muted); font-size: .72rem; font-weight: 900; text-align: center; }
 .accounts-settings-panel { padding: 1rem; border: 1px solid var(--accounts-line); border-top: 4px solid var(--accounts-green); border-radius: 8px; background: #fff; box-shadow: var(--accounts-shadow); }

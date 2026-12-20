@@ -34,7 +34,9 @@ const requestAccountsLoginLocation = () => new Promise((resolve) => {
     () => resolve(null),
     {
       enableHighAccuracy: false,
-      timeout: 6000,
+      // A first position fix can take longer than the permission prompt,
+      // especially on mobile devices or when location services are waking up.
+      timeout: 20000,
       maximumAge: 5 * 60 * 1000,
     }
   );

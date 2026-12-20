@@ -132,6 +132,8 @@ export default function AccountsAuditPanel() {
                     {formatLocationAccuracy(log.accuracyMeters) ? <small>{formatLocationAccuracy(log.accuracyMeters)}</small> : null}
                     <b>Open map</b>
                   </a>
+                ) : log.action === "ACCOUNTS_LOGIN" ? (
+                  <small className="accounts-audit-location-unavailable">Sign-in location unavailable</small>
                 ) : null}
               </div>
             </article>

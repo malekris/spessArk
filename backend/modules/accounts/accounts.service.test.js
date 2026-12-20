@@ -47,6 +47,11 @@ test("normalizes optional Accounts login coordinates", () => {
   });
   assert.equal(normalizeAccountsLoginLocation({ latitude: 91, longitude: 32 }), null);
   assert.equal(normalizeAccountsLoginLocation(null), null);
+  assert.equal(normalizeAccountsLoginLocation({ latitude: null, longitude: 32 }), null);
+  assert.equal(normalizeAccountsLoginLocation({ latitude: "", longitude: 32 }), null);
+  assert.deepEqual(normalizeAccountsLoginLocation({ latitude: 0, longitude: 0 }), {
+    latitude: 0, longitude: 0, accuracyMeters: null,
+  });
 });
 
 test("validates money without floating-point drift", () => {

@@ -128,7 +128,7 @@ export default function AccountsAuditPanel() {
                     aria-label={`Open sign-in location for ${log.actor || "Bursar"} in Google Maps`}
                   >
                     <span>Sign-in location</span>
-                    <strong>{Number(log.latitude).toFixed(5)}, {Number(log.longitude).toFixed(5)}</strong>
+                    <strong>{log.nearbyPlace || `${Number(log.latitude).toFixed(5)}, ${Number(log.longitude).toFixed(5)}`}</strong>
                     {formatLocationAccuracy(log.accuracyMeters) ? <small>{formatLocationAccuracy(log.accuracyMeters)}</small> : null}
                     <b>Open map</b>
                   </a>
@@ -142,6 +142,8 @@ export default function AccountsAuditPanel() {
       ) : (
         <div className="accounts-empty-state">No SPESS Accounts activity has been recorded yet.</div>
       )}
+
+      <small className="accounts-audit-place-credit">Nearby places are approximate. Place data: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>; city data adapted).</small>
 
       {totalPages > 1 ? (
         <div className="accounts-audit-pagination" aria-label="Audit pages">

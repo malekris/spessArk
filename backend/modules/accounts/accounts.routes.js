@@ -19,6 +19,7 @@ import {
   uploadAccountsAvatar,
 } from "../../services/accountsAvatarStorage.js";
 import { readAccountsCalendarPeriod } from "../../services/accountsCalendarPeriodService.js";
+import { findNearbyAccountsPlace } from "./accountsPlaces.js";
 import {
   ACCOUNTS_CLASSES,
   ACCOUNTS_TERMS,
@@ -1359,6 +1360,7 @@ router.get("/audit", requireAccountsOwner, async (req, res) => {
         latitude: latitude == null ? null : Number(latitude),
         longitude: longitude == null ? null : Number(longitude),
         accuracyMeters: accuracyMeters == null ? null : Number(accuracyMeters),
+        nearbyPlace: findNearbyAccountsPlace(latitude, longitude, accuracyMeters),
         actor: Number(row.userId) < ACCOUNTS_AUDIT_STAFF_OFFSET
           ? req.accountsAdmin?.username || "Accounts Owner"
           : staffName || "Bursar",

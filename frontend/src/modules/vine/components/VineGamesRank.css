@@ -1,0 +1,37 @@
+.vine-games-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--rank-border);
+  border-radius: 6px;
+  background: linear-gradient(145deg, var(--rank-light), var(--rank-fill) 55%, var(--rank-edge));
+  box-shadow: inset 0 1px 0 #ffffff88, 0 1px 3px #00000026;
+  color: var(--rank-text);
+  font-size: 10px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 1px 0 #ffffff55;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .vine-games-rank-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 5px;
+    font-size: 9px;
+  }
+}
+
+.vine-games-rank-emerald { --rank-border: #13805a; --rank-light: #b6f7d9; --rank-fill: #56d6a2; --rank-edge: #24a979; --rank-text: #073d2b; }
+.vine-games-rank-gold { --rank-border: #c68b23; --rank-light: #fff7ca; --rank-fill: #f5cf65; --rank-edge: #dfaa35; --rank-text: #593700; }
+.vine-games-rank-neon { --rank-border: #6e9b1b; --rank-light: #edffc1; --rank-fill: #c4fa55; --rank-edge: #9cda2e; --rank-text: #2a4105; }
+.vine-games-rank-pink { --rank-border: #cb4184; --rank-light: #ffe1f2; --rank-fill: #fa95c8; --rank-edge: #ed65ad; --rank-text: #671039; }
+.vine-games-rank-blue { --rank-border: #3973d0; --rank-light: #dcecff; --rank-fill: #93bfff; --rank-edge: #639deb; --rank-text: #113d7c; }
+.vine-games-rank-red { --rank-border: #c94747; --rank-light: #ffe0dc; --rank-fill: #ff9991; --rank-edge: #ed6c69; --rank-text: #6b1616; }
+.vine-games-rank-cyan { --rank-border: #1996aa; --rank-light: #d4fcff; --rank-fill: #7ee8ef; --rank-edge: #42cadb; --rank-text: #07505d; }

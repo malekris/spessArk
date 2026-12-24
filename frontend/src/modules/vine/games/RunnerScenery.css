@@ -1,0 +1,103 @@
+.runner-scenery {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(#b7e5f4 0%, #dff4e4 65%, #a5cf89 100%);
+}
+.runner-sun {
+  position: absolute;
+  top: 18px;
+  right: 15%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #ffe9a2;
+  box-shadow: 0 0 0 8px #fff0b342, 0 0 30px #fff8d0;
+}
+.runner-scenery-scroll {
+  position: absolute;
+  left: 0;
+  display: flex;
+  width: 200%;
+  min-width: 1800px;
+  animation: runner-scenery-drift 40s linear infinite;
+}
+.runner-scenery-repeat {
+  display: flex;
+  flex: 0 0 50%;
+  align-items: flex-end;
+  justify-content: space-around;
+  min-width: 0;
+}
+.runner-clouds {
+  top: 36px;
+  height: 35px;
+  animation-duration: 80s;
+}
+.runner-clouds .runner-scenery-repeat { align-items: center; }
+.runner-cloud {
+  position: relative;
+  width: 68px;
+  height: 18px;
+  border-radius: 30px;
+  background: #ffffffd9;
+}
+.runner-cloud::before, .runner-cloud::after {
+  position: absolute;
+  bottom: 4px;
+  content: '';
+  border-radius: 50%;
+  background: inherit;
+}
+.runner-cloud::before { left: 12px; width: 30px; height: 30px; }
+.runner-cloud::after { right: 9px; width: 23px; height: 23px; }
+.runner-cloud-small { transform: translateY(-17px) scale(.7); opacity: .75; }
+.runner-hills {
+  bottom: 24px;
+  height: 90px;
+  animation-duration: 65s;
+}
+.runner-hills .runner-scenery-repeat { justify-content: normal; }
+.runner-hills .runner-scenery-repeat > span {
+  flex: 1;
+  height: 90px;
+  margin-inline: -1px;
+  border-radius: 65% 65% 0 0;
+  background: #8dbb8b;
+}
+.runner-hills .runner-scenery-repeat > span:nth-child(2) { height: 65px; background: #9bc58e; }
+.runner-village {
+  bottom: 25px;
+  min-width: 4800px;
+  height: 80px;
+  font-size: 56px;
+  line-height: 1;
+  opacity: .8;
+  animation-duration: 80s;
+}
+.runner-village .runner-scenery-repeat > span { flex: 0 0 auto; }
+.runner-village .runner-small-plant { font-size: 26px; }
+.runner-verge {
+  bottom: 23px;
+  height: 22px;
+  font-size: 17px;
+  line-height: 1;
+  animation-duration: 15s;
+}
+.vine-runner-track[data-running="false"] .runner-scenery-scroll { animation-play-state: paused; }
+.vine-runner-track .vine-runner-player,
+.vine-runner-track .vine-runner-obstacle { z-index: 2; filter: drop-shadow(0 2px 1px #173e4240); }
+.vine-runner-track .vine-runner-ground {
+  z-index: 1;
+  border-top: 4px solid #5c9d48;
+  background: linear-gradient(#41834a 0 5px, #65503c 5px 12px, #51412f 12px);
+}
+@keyframes runner-scenery-drift { to { transform: translateX(-50%); } }
+@media (max-width: 600px) {
+  .runner-village { font-size: 48px; opacity: .75; }
+  .runner-clouds { top: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .runner-scenery-scroll { animation: none; }
+}

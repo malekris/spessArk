@@ -121,7 +121,12 @@ export default function createVineDelightRouter({
       if (before !== null && (!Number.isSafeInteger(before) || before <= 0)) return res.status(400).json({ message: 'Invalid page cursor' });
       const [rows] = await db.query(`
         SELECT plays.id, plays.game, plays.played_at, u.username, u.display_name, u.avatar_url, u.is_verified,
-          (COALESCE(u.is_private, 0) <> 0 OR COALESCE(u.hide_from_search, 0) <> 0 OR COALESCE(u.show_last_active, 1) = 0) AS only_you
+          (COALESCE(u.is_private, 0) <> 0 OR COALESCE(u.hide_from_search, 0) <> 0 OR COALESCE(u.show_last_active, 1) = 0) AS only_you,
+          CONCAT_WS(' and ',
+            CASE WHEN COALESCE(u.is_private, 0) <> 0 THEN 'your profile is private' END,
+            CASE WHEN COALESCE(u.hide_from_search, 0) <> 0 THEN 'your profile is hidden from search' END,
+            CASE WHEN COALESCE(u.show_last_active, 1) = 0 THEN 'your last active status is hidden' END
+          ) AS visibility_reason
         FROM vine_game_plays plays JOIN vine_users u ON u.id = plays.user_id
         WHERE (? IS NULL OR plays.id < ?)
           AND (u.id = ? OR (COALESCE(u.is_private, 0) = 0 AND COALESCE(u.hide_from_search, 0) = 0 AND COALESCE(u.show_last_active, 1) = 1))

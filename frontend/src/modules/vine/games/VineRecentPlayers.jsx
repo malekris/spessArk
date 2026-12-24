@@ -34,6 +34,7 @@ export default function VineRecentPlayers({ token, onOpenGame }) {
     } catch { setError('Couldn’t load more players. Please try again.'); setStatus('ready'); }
   };
   const groups = groupRecentPlays(entries);
+  const hiddenActivity = entries.find((entry) => Number(entry.only_you) === 1);
   const visibleGroups = filter === 'all' ? groups : groups.filter((entry) => entry.game === filter);
   const playerCount = new Set(entries.map((entry) => entry.username)).size;
   const gameCount = new Set(entries.map((entry) => entry.game)).size;
@@ -45,6 +46,7 @@ export default function VineRecentPlayers({ token, onOpenGame }) {
         <p className="vine-recent-summary"><strong>{playerCount}</strong> {playerCount === 1 ? 'player' : 'players'} · <strong>{gameCount}</strong> {gameCount === 1 ? 'game' : 'games'} <span>in loaded activity</span></p>
         <label>Game <select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">All games</option>{availableGames.map(([key, [, title]]) => <option value={key} key={key}>{title}</option>)}</select></label>
       </div>
+      {hiddenActivity && <p className="vine-recent-note" role="status">Your game activity is visible only to you{hiddenActivity.visibility_reason ? ` because ${hiddenActivity.visibility_reason}` : ' under your current privacy settings'}. <Link to="/vine/settings">Review privacy settings</Link></p>}
       {visibleGroups.length === 0 ? <p>No loaded activity for this game. Show more to see older activity.</p> : <ol className="vine-recent-list">{visibleGroups.map((entry) => {
         const [icon, game] = GAMES[entry.game] || ['🎮', 'Vine Games'];
         const { relative, exact } = relativePlayTime(entry.played_at);

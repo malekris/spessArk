@@ -4,6 +4,8 @@ import './VineArcadeGames.css';
 import sliceSound from './sounds/fruit-slice.wav';
 import bombSound from './sounds/bomb.wav';
 import freezeSound from './sounds/freeze.wav';
+import frozenTimeSound from './sounds/frozen-time.wav';
+import mysterySound from './sounds/mystery.wav';
 import { fruitSliceLevelSettings, getFruitSliceCheckpoint, isFruitSliceTimeLevel, shouldSpawnTimeFruit, resolveFruitSliceHit, scoreFruitSliceHits, FRUIT_SLICE_FREEZE_MS, MAX_SLICE_LEVEL } from './fruitSliceLevels';
 
 const bestFor = (progress, game) => progress.arcade?.[game]?.best || 0;
@@ -52,7 +54,14 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
   const sounds = useRef(null);
   useEffect(() => {
     if (!soundOn) return;
-    const clips = { slice: new Audio(sliceSound), bomb: new Audio(bombSound), freeze: new Audio(freezeSound) };
+    const clips = {
+      slice: new Audio(sliceSound),
+      bomb: new Audio(bombSound),
+      freeze: new Audio(freezeSound),
+      frozenTime: new Audio(frozenTimeSound),
+      mystery: new Audio(mysterySound),
+    };
+    clips.frozenTime.volume = 0.45;
     sounds.current = clips;
     return () => {
       Object.values(clips).forEach((clip) => clip.pause());
@@ -64,6 +73,12 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
     if (!clip) return;
     clip.currentTime = 0;
     clip.play().catch(() => {}); // Gameplay continues if the browser blocks playback.
+  };
+  const stopFrozenSound = () => {
+    const clip = sounds.current?.frozenTime;
+    if (!clip) return;
+    clip.pause();
+    clip.currentTime = 0;
   };
   const toggleSound = () => {
     setSoundOn(!soundOn);
@@ -88,7 +103,7 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
   const busy = saving || Boolean(pendingSave);
   const setBoard = (next) => { itemsRef.current = next; setItems(next); };
   const newFruit = (type = 'fruit') => ({ id: counter.current++, type, icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() });
-  const stopFreeze = () => { clearTimeout(freezeTimer.current); freezeTimer.current = null; frozenAt.current = null; setFrozen(false); };
+  const stopFreeze = () => { stopFrozenSound(); clearTimeout(freezeTimer.current); freezeTimer.current = null; frozenAt.current = null; setFrozen(false); };
   useEffect(() => () => clearTimeout(freezeTimer.current), []);
   useEffect(() => {
     if (phase !== 'playing') return undefined;
@@ -120,6 +135,7 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
   }, [phase, mode, settings.bombChance, settings.spawnMs]);
   const activateTimeMachine = () => {
     playSound('freeze');
+    playSound('frozenTime');
     timeMachineUsed.current = true;
     frozenAt.current = Date.now(); setFrozen(true); setMessage('⏳ Time Machine! Slice the frozen fruit.');
     // Give the player a wave to slice if the last hit cleared the screen.
@@ -127,6 +143,7 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
     freezeTimer.current = setTimeout(() => {
       const pausedFor = Date.now() - frozenAt.current;
       setBoard(itemsRef.current.map((item) => ({ ...item, created: item.created + pausedFor })));
+      stopFrozenSound();
       frozenAt.current = null; freezeTimer.current = null; setFrozen(false); setMessage('Time is moving again!');
     }, FRUIT_SLICE_FREEZE_MS);
   };
@@ -140,7 +157,9 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
     }
     const result = resolveFruitSliceHit(itemsRef.current, id);
     if (!result) return;
-    playSound(result.bomb ? 'bomb' : 'slice');
+    if (result.bomb) playSound('bomb');
+    else if (result.mystery) playSound('mystery');
+    else playSound('slice');
     setBoard(result.remaining);
     if (result.bomb) {
       stopFreeze(); phaseRef.current = 'over'; setPhase('over'); setMessage('');

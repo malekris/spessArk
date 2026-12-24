@@ -7,10 +7,10 @@ import './VineMultiplayer.css';
 const API = import.meta.env.VITE_API_BASE || 'http://localhost:5001';
 const GAMES = { archery: ['🏹', 'Vine Archery', 'Three arrows per turn. Win the best of three sets.'], penalty: ['⚽', 'Penalty Shootout', 'Take turns shooting and saving penalties.'], word: ['🔠', 'Word Duel', 'Unscramble the same five words in five rounds.'] };
 
-export default function VineMultiplayer({ token }) {
-  const [selectedGame, setSelectedGame] = useState('archery');
+export default function VineMultiplayer({ token, initialGame = 'archery', openLobby = false }) {
+  const [selectedGame, setSelectedGame] = useState(() => GAMES[initialGame] ? initialGame : 'archery');
   const [lobby, setLobby] = useState({ players: [], matches: [] });
-  const [selectedMatch, setSelectedMatch] = useState(() => Number(new URLSearchParams(window.location.search).get('match')) || null);
+  const [selectedMatch, setSelectedMatch] = useState(() => openLobby ? null : Number(new URLSearchParams(window.location.search).get('match')) || null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);

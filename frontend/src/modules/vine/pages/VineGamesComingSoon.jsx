@@ -130,6 +130,19 @@ export default function VineGames() {
     return () => window.clearTimeout(timeout);
   }, [flipped]);
   const startRunner = () => { recordGamePlay('runner'); runnerSounds.current.setEnabled(runnerSoundOn); runnerSounds.current.unlock(); const initial = { score: 0, obstacle: 100, jumping: 0, over: false }; runnerRef.current = initial; setRunner(initial); setRunning(true); setGame("runner"); };
+  const [recentMultiplayerGame, setRecentMultiplayerGame] = useState(null);
+  const openRecentGame = (selected) => {
+    if (selected.startsWith('multi-')) {
+      setRecentMultiplayerGame(selected.slice(6));
+      setGame(''); setTab('multiplayer');
+      return;
+    }
+    setTab('solo');
+    if (!progress) return;
+    if (selected === 'memory') startMemory(progress.memory_level || 1);
+    else if (selected === 'runner') startRunner();
+    else { recordGamePlay(selected); setGame(selected); }
+  };
   const jump = () => { if (running && runnerRef.current.jumping === 0) { runnerSounds.current.unlock(); runnerSounds.current.play('jump'); runnerRef.current = { ...runnerRef.current, jumping: 16 }; } };
   const toggleRunnerSound = () => { const next = !runnerSoundOn; setRunnerSoundOn(next); runnerSounds.current.setEnabled(next); if (next) runnerSounds.current.unlock(); try { localStorage.setItem("vine_runner_sound", next ? "on" : "off"); } catch { /* Sound preference remains active for this session. */ } };
   useEffect(() => {
@@ -169,8 +182,8 @@ export default function VineGames() {
         <details className="vine-games-level-info"><summary>How do stars work?</summary><p>Earn 2 progress points per Vine Word win; 1 per completed Memory Garden, Word Scramble, or Vine Warfare level; 1 per 10 Garden Builder points; and 1 for every 100 points in your Runner and Merge best scores. Stars unlock at 5, 15, 35, 65, and 100 progress points.</p></details>
       </div>
       {(notice || recentPlayError) && <div className="vine-games-notice" role="status">{notice && <div>{notice} <button disabled={saving} onClick={() => pendingSave ? save(pendingSave) : load().then(() => setNotice("")).catch((error) => setNotice(error.message))}>Retry</button></div>}{recentPlayError && <div>Couldn’t add that play to Recent players. Your game can still be played and its progress saved.</div>}</div>}
-      <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} onClick={() => { setRunning(false); setGame(''); setTab('multiplayer'); }}>Multiplayer</button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button></div>
-      {tab === 'recent' ? <VineRecentPlayers token={token} /> : tab === 'multiplayer' ? <VineMultiplayer token={token} /> : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-grid">
+      <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} onClick={() => { setRunning(false); setGame(''); setRecentMultiplayerGame(null); setTab('multiplayer'); }}>Multiplayer</button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button></div>
+      {tab === 'recent' ? <VineRecentPlayers token={token} onOpenGame={openRecentGame} /> : tab === 'multiplayer' ? <VineMultiplayer token={token} initialGame={recentMultiplayerGame || 'archery'} openLobby={Boolean(recentMultiplayerGame)} /> : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-grid">
         <button className="vine-game-card word" onClick={() => { recordGamePlay('word'); setGame("word"); }}><span>🔤</span><small>DAILY WORD</small><strong>Vine Word</strong><p>Six tries. One five-letter word.</p><b>{progress.word_day === day && progress.word_guesses.length ? "Continue today’s word →" : "Play today’s word →"}</b></button>
         <button className="vine-game-card memory" onClick={() => startMemory(progress.memory_level)}><span>🌼</span><small>MATCH & GROW</small><strong>Memory Garden</strong><p>Find the pairs and grow through levels.</p><b>Level {progress.memory_level} →</b></button>
         <button className="vine-game-card runner" onClick={startRunner}><span>🏃</span><small>ONE-TAP ARCADE</small><strong>Vine Runner</strong><p>Jump the obstacles and beat your best.</p><b>Best: {progress.runner_best} →</b></button>

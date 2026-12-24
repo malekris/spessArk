@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BLOCK_SHAPES, blocksCanPlace, placeBlocks, stackDrop } from './arcadeLogic';
 import './VineArcadeGames.css';
+import { fruitSliceLevelSettings, getFruitSliceCheckpoint, MAX_SLICE_LEVEL } from './fruitSliceLevels';
 
 const bestFor = (progress, game) => progress.arcade?.[game]?.best || 0;
 
@@ -42,17 +43,65 @@ export function VineStack({ progress, save, saving, pendingSave }) {
 
 const FRUITS = ['🍉', '🍊', '🍓', '🍍', '🍎'];
 export function FruitSlice({ progress, save, saving, pendingSave }) {
-  const [phase, setPhase] = useState('ready'); const [mode, setMode] = useState('timed'); const [time, setTime] = useState(60); const [items, setItems] = useState([]); const [score, setScore] = useState(0); const [combo, setCombo] = useState(0);
+  const [checkpoint, setCheckpoint] = useState(() => getFruitSliceCheckpoint(progress));
+  const [phase, setPhase] = useState('ready');
+  const [mode, setMode] = useState('levels');
+  const [time, setTime] = useState(60);
+  const [items, setItems] = useState([]);
+  const [score, setScore] = useState(0);
+  const [combo, setCombo] = useState(0);
   const scoreRef = useRef(0), timeRef = useRef(60), comboRef = useRef(0), phaseRef = useRef('ready'), counter = useRef(0), hitRef = useRef(new Set());
+  const settings = fruitSliceLevelSettings(phase === 'cleared' ? checkpoint.level - 1 : checkpoint.level);
+  const busy = saving || Boolean(pendingSave);
   useEffect(() => {
     if (phase !== 'playing') return undefined;
-    const timer = mode === 'timed' ? setInterval(() => { timeRef.current -= 1; setTime(Math.max(0, timeRef.current)); if (timeRef.current <= 0 && phaseRef.current === 'playing') { phaseRef.current = 'over'; setPhase('over'); save({ game: 'slice', score: scoreRef.current }); } }, 1000) : null;
-    const spawn = setInterval(() => { const amount = scoreRef.current >= 200 ? 2 : 1; const fresh = Array.from({ length: amount }, () => ({ id: counter.current++, bomb: Math.random() < .14, icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() })); setItems((current) => [...current.filter((item) => Date.now() - item.created < 1800).slice(-6), ...fresh]); }, 500);
+    const timer = mode === 'timed' ? setInterval(() => {
+      timeRef.current -= 1;
+      setTime(Math.max(0, timeRef.current));
+      if (timeRef.current <= 0 && phaseRef.current === 'playing') {
+        phaseRef.current = 'over'; setPhase('over'); save({ game: 'slice', score: scoreRef.current });
+      }
+    }, 1000) : null;
+    const spawn = setInterval(() => {
+      const amount = scoreRef.current >= 200 ? 2 : 1;
+      const fresh = Array.from({ length: amount }, () => ({ id: counter.current++, bomb: Math.random() < (mode === 'levels' ? settings.bombChance : .14), icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() }));
+      setItems((current) => [...current.filter((item) => Date.now() - item.created < 1800).slice(-6), ...fresh]);
+    }, mode === 'levels' ? settings.spawnMs : 500);
     return () => { clearInterval(timer); clearInterval(spawn); };
-  }, [phase, mode]);
-  const hit = (id, bomb) => { if (phaseRef.current !== 'playing' || hitRef.current.has(id)) return; if (hitRef.current.size > 500) hitRef.current.clear(); hitRef.current.add(id); setItems((current) => current.filter((item) => item.id !== id)); if (bomb) { phaseRef.current = 'over'; setPhase('over'); save({ game: 'slice', score: scoreRef.current }); } else { comboRef.current += 1; setCombo(comboRef.current); scoreRef.current += comboRef.current % 5 === 0 ? 20 : 10; setScore(scoreRef.current); } };
-  const start = () => { scoreRef.current = 0; timeRef.current = 60; comboRef.current = 0; hitRef.current = new Set(); phaseRef.current = 'playing'; setScore(0); setCombo(0); setTime(60); setItems([]); setPhase('playing'); };
-  return <div className="arcade-game"><h2>Fruit Slice 🍉</h2><p>Swipe or tap fruit for points. Every fifth fruit is worth 20; avoid the bombs!</p><div className="arcade-score">{score} <small>POINTS · {mode === 'timed' ? `${time}s` : 'ENDLESS'} · COMBO {combo} · BEST {Math.max(bestFor(progress, 'slice'), score)}</small></div><div className="slice-stage" onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (node) hit(Number(node.dataset.sliceId), node.dataset.bomb === 'true'); }}>{phase === 'playing' ? items.map((item) => <button type="button" key={item.id} data-slice-id={item.id} data-bomb={item.bomb} style={{ left: `${item.x}%`, top: `${item.y}%` }} onPointerDown={(event) => { event.preventDefault(); hit(item.id, item.bomb); }} onClick={() => hit(item.id, item.bomb)} aria-label={item.bomb ? 'Bomb' : 'Slice fruit'}>{item.bomb ? '💣' : item.icon}</button>) : <span>{phase === 'over' ? `Round over · ${score} points` : 'Ready to slice? 🍉'}</span>}</div>{phase !== 'playing' && <><div className="arcade-modes" aria-label="Fruit Slice mode"><button type="button" aria-pressed={mode === 'timed'} onClick={() => setMode('timed')}>60 seconds</button><button type="button" aria-pressed={mode === 'endless'} onClick={() => setMode('endless')}>Endless</button></div><button className="arcade-action" disabled={saving || Boolean(pendingSave)} onClick={start}>{phase === 'over' ? 'Play again' : 'Start slicing'}</button></>}</div>;
+  }, [phase, mode, settings.bombChance, settings.spawnMs]);
+  const hit = (id, bomb) => {
+    if (phaseRef.current !== 'playing' || hitRef.current.has(id)) return;
+    if (hitRef.current.size > 500) hitRef.current.clear();
+    hitRef.current.add(id); setItems((current) => current.filter((item) => item.id !== id));
+    if (bomb) {
+      phaseRef.current = 'over'; setPhase('over');
+      save({ game: 'slice', score: scoreRef.current });
+      return;
+    }
+    comboRef.current += 1; setCombo(comboRef.current);
+    scoreRef.current += comboRef.current % 5 === 0 ? 20 : 10;
+    setScore(scoreRef.current);
+    if (mode === 'levels' && scoreRef.current >= settings.target) {
+      const next = { level: checkpoint.level + 1, points: checkpoint.points + scoreRef.current };
+      phaseRef.current = 'cleared'; setPhase('cleared'); setItems([]); setCheckpoint(next);
+      save({ game: 'slice', score: scoreRef.current, slice_level: next.level, slice_points: next.points });
+    }
+  };
+  const start = () => {
+    scoreRef.current = 0; timeRef.current = 60; comboRef.current = 0; hitRef.current = new Set(); phaseRef.current = 'playing';
+    setScore(0); setCombo(0); setTime(60); setItems([]); setPhase('playing');
+  };
+  const changeMode = (nextMode) => { setMode(nextMode); setPhase('ready'); phaseRef.current = 'ready'; setScore(0); setCombo(0); setTime(60); setItems([]); };
+  const complete = checkpoint.level > MAX_SLICE_LEVEL;
+  const levelTotal = phase === 'cleared' ? checkpoint.points : checkpoint.points + score;
+  return <div className="arcade-game"><h2>Fruit Slice 🍉</h2>
+    <p>Swipe or tap fruit for points. Every fifth fruit is worth 20; avoid the bombs!</p>
+    {mode === 'levels' ? <div className="slice-level-card"><div><span>YOUR FRUIT JOURNEY</span><strong>{complete ? 'All levels cleared!' : `Level ${phase === 'cleared' ? checkpoint.level - 1 : checkpoint.level}`}</strong></div><div><span>TOTAL POINTS</span><strong>{levelTotal.toLocaleString()}</strong></div><div className="slice-level-progress"><span>{phase === 'cleared' ? 'Level cleared!' : `${Math.min(score, settings.target)} / ${settings.target} points`}</span><progress max={settings.target} value={phase === 'cleared' ? settings.target : Math.min(score, settings.target)} aria-label="Level progress" /></div><small>Saved checkpoint: {checkpoint.points.toLocaleString()} points · Best round: {bestFor(progress, 'slice').toLocaleString()}</small></div> : <div className="arcade-score">{score} <small>POINTS · {mode === 'timed' ? `${time}s` : 'ENDLESS'} · COMBO {combo} · BEST {Math.max(bestFor(progress, 'slice'), score)}</small></div>}
+    <div className="slice-stage" onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (node) hit(Number(node.dataset.sliceId), node.dataset.bomb === 'true'); }}>
+      {phase === 'playing' ? items.map((item) => <button type="button" key={item.id} data-slice-id={item.id} data-bomb={item.bomb} style={{ left: `${item.x}%`, top: `${item.y}%` }} onPointerDown={(event) => { event.preventDefault(); hit(item.id, item.bomb); }} onClick={() => hit(item.id, item.bomb)} aria-label={item.bomb ? 'Bomb' : 'Slice fruit'}>{item.bomb ? '💣' : item.icon}</button>) : <span>{phase === 'cleared' ? complete ? 'Fruit Slice champion! 🏆' : `Level ${checkpoint.level - 1} cleared! 🍉` : phase === 'over' ? mode === 'levels' ? 'Bomb! Try this level again 🍉' : `Round over · ${score} points` : 'Ready to slice? 🍉'}</span>}
+    </div>
+    {phase !== 'playing' && <><div className="arcade-modes" aria-label="Fruit Slice mode"><button type="button" disabled={busy} aria-pressed={mode === 'levels'} onClick={() => changeMode('levels')}>Levels</button><button type="button" disabled={busy} aria-pressed={mode === 'timed'} onClick={() => changeMode('timed')}>60 seconds</button><button type="button" disabled={busy} aria-pressed={mode === 'endless'} onClick={() => changeMode('endless')}>Endless</button></div>{!(mode === 'levels' && complete) && <button className="arcade-action" disabled={busy} onClick={start}>{mode === 'levels' ? phase === 'cleared' ? `Next: Level ${checkpoint.level} →` : phase === 'over' ? `Retry level ${checkpoint.level}` : `Play level ${checkpoint.level}` : phase === 'over' ? 'Play again' : 'Start slicing'}</button>}{mode === 'levels' && <p className="arcade-hint">Clear each level to save your total and unlock the next. If you hit a bomb, retry from your last checkpoint. Your best round stays on the leaderboard.</p>}</>}
+  </div>;
 }
 
 export function VineHoops({ progress, save, saving, pendingSave }) {

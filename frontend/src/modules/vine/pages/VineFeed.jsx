@@ -13,6 +13,7 @@ import { getCurrentVinePostSource } from "../utils/postSource";
 import VineEClassFeedRail from "../eclass/VineEClassFeedRail";
 import SuspensionCountdown from "../components/SuspensionCountdown";
 import VineFeedGamesLeaderboard from "../components/VineFeedGamesLeaderboard";
+import VineFeedGamesPromo from "../components/VineFeedGamesPromo";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const DAILY_PROMPTS = [
@@ -3599,6 +3600,7 @@ export default function VineFeed() {
                   Number(post.viewer_community_member) !== 1
                 }
               />
+              {!isNewsTab && index === 4 && <VineFeedGamesPromo />}
             </div>
           ))}
 

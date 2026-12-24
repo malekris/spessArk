@@ -1,0 +1,35 @@
+.vine-feed-games-promo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 238px;
+  overflow: hidden;
+  margin: 12px 0 16px;
+  padding: 26px 28px;
+  border: 1px solid #327352;
+  border-radius: 22px;
+  isolation: isolate;
+  background: #032717;
+  color: #effff3;
+  text-decoration: none;
+  box-shadow: 0 12px 30px #064e3b2b;
+}
+.vine-feed-games-promo-image { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 64% 48%; }
+.vine-feed-games-promo::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #002517 1%, #002819ed 39%, #0028197a 68%, #00281905 100%); }
+.vine-feed-games-promo:focus-visible { outline: 3px solid #8fcf3c; outline-offset: 3px; }
+.vine-feed-games-promo-copy { width: min(64%, 310px); min-width: 0; }
+.vine-feed-games-promo-label { display: inline-flex; align-items: center; padding: 5px 8px; border: 1px solid #bff5a544; border-radius: 999px; background: #143b2bb8; color: #c9f69a; font-size: .6rem; font-weight: 850; letter-spacing: .09em; text-transform: uppercase; }
+.vine-feed-games-promo h2 { margin: 12px 0 8px; color: #fff; font-size: clamp(1.35rem, 3vw, 2rem); font-weight: 900; letter-spacing: -.035em; line-height: 1.05; text-wrap: balance; }
+.vine-feed-games-promo p { max-width: 29ch; margin: 0; color: #d4f2df; font-size: .82rem; line-height: 1.45; }
+.vine-feed-games-promo-cta { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 14px; border-radius: 999px; background: #c2f46d; color: #153b25; font-size: .76rem; font-weight: 850; box-shadow: 0 5px 18px #001c1255; }
+.vine-feed-games-promo-cta > span { font-size: .95rem; line-height: 1; }
+.vine-feed-games-promo:hover .vine-feed-games-promo-cta { background: #ddffa4; }
+@media (max-width: 480px) {
+  .vine-feed-games-promo { min-height: 210px; padding: 20px 18px; border-radius: 18px; }
+  .vine-feed-games-promo-image { object-position: 68% center; }
+  .vine-feed-games-promo::before { background: linear-gradient(90deg, #002517 1%, #002819ed 43%, #00281983 72%, #0028191a 100%); }
+  .vine-feed-games-promo-copy { width: 68%; }
+  .vine-feed-games-promo h2 { margin: 10px 0 7px; font-size: clamp(1.22rem, 5.2vw, 1.65rem); }
+  .vine-feed-games-promo p { font-size: .74rem; }
+  .vine-feed-games-promo-cta { margin-top: 13px; padding: 9px 12px; font-size: .7rem; }
+}

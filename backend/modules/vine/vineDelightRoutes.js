@@ -120,7 +120,7 @@ export default function createVineDelightRouter({
       const before = req.query.before === undefined ? null : Number(req.query.before);
       if (before !== null && (!Number.isSafeInteger(before) || before <= 0)) return res.status(400).json({ message: 'Invalid page cursor' });
       const [rows] = await db.query(`
-        SELECT plays.id, plays.game, plays.played_at, u.username, u.display_name, u.avatar_url,
+        SELECT plays.id, plays.game, plays.played_at, u.username, u.display_name, u.avatar_url, u.is_verified,
           (COALESCE(u.is_private, 0) <> 0 OR COALESCE(u.hide_from_search, 0) <> 0 OR COALESCE(u.show_last_active, 1) = 0) AS only_you
         FROM vine_game_plays plays JOIN vine_users u ON u.id = plays.user_id
         WHERE (? IS NULL OR plays.id < ?)
@@ -182,7 +182,7 @@ export default function createVineDelightRouter({
 
   router.post('/games/progress', authenticate, async (req, res) => {
     try {
-      const { game, day, guesses, won, level, score, board, garden, garden_style } = req.body || {};
+      const { game, day, guesses, won, level, score, board, garden, garden_style, slice_level, slice_points } = req.body || {};
       await ensureGamesSchema();
       const userId = Number(req.user.id);
       await db.query('INSERT IGNORE INTO vine_game_progress (user_id) VALUES (?)', [userId]);
@@ -199,8 +199,14 @@ export default function createVineDelightRouter({
         await db.query('INSERT INTO vine_game_extra_progress (user_id, scramble_level) VALUES (?, ?) ON DUPLICATE KEY UPDATE scramble_level = GREATEST(scramble_level, VALUES(scramble_level))', [userId, level]);
       } else if (game === 'warfare' && Number.isInteger(level) && level >= 1 && level <= 50) {
         await db.query('INSERT INTO vine_game_warfare_progress (user_id, levels_cleared) VALUES (?, ?) ON DUPLICATE KEY UPDATE levels_cleared = GREATEST(levels_cleared, VALUES(levels_cleared))', [userId, level]);
+      } else if (game === 'slice' && (slice_level !== undefined || slice_points !== undefined)) {
+        if (!Number.isInteger(score) || score < 0 || score > 1000000 || !Number.isInteger(slice_level) || slice_level < 2 || slice_level > 1000 || !Number.isInteger(slice_points) || slice_points < 0 || slice_points > 100000000) return res.status(400).json({ message: 'Invalid Fruit Slice progress' });
+        const sliceState = JSON.stringify({ level: slice_level, points: slice_points });
+        await db.query(`INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, 'slice', ?, ?)
+          ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)),
+            game_state = IF(COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(game_state, '$.level')) AS UNSIGNED), 1) < ?, VALUES(game_state), game_state)`, [userId, score, sliceState, slice_level]);
       } else if (['garden', 'slice', 'stack', 'hoops', 'blocks'].includes(game) && Number.isInteger(score) && score >= 0 && score <= 1000000 && (game !== 'garden' || (Array.isArray(garden) && garden.length === 9 && garden.every((plot) => Number.isInteger(plot) && plot >= 0 && plot <= 3) && Number.isInteger(garden_style) && garden_style >= 0 && garden_style <= 3 && score >= [0, 30, 80, 150][garden_style]))) {
-        await db.query('INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)), game_state = VALUES(game_state)', [userId, game, score, game === 'garden' ? JSON.stringify({ plots: garden, points: score, style: garden_style }) : null]);
+        await db.query("INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)), game_state = IF(VALUES(game) = 'slice', game_state, VALUES(game_state))", [userId, game, score, game === 'garden' ? JSON.stringify({ plots: garden, points: score, style: garden_style }) : null]);
       } else return res.status(400).json({ message: 'Invalid game progress' });
       return res.json({ success: true });
     } catch (error) { console.error('Vine games save error:', error); return res.status(500).json({ message: 'Could not save game progress' }); }

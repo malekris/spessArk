@@ -7,7 +7,7 @@ test('leaderboard returns each player’s highest score and filters private, hid
   const calls = [];
   const db = { query: async (sql, params) => {
     calls.push({ sql, params });
-    if (sql.includes('SELECT plays.id')) return [Array.from({ length: 21 }, (_, index) => ({ id: 30 - index, game: 'runner', username: 'player', display_name: 'Player', avatar_url: null, played_at: '2026-12-14T12:00:00Z' }))];
+    if (sql.includes('SELECT plays.id')) return [Array.from({ length: 21 }, (_, index) => ({ id: 30 - index, game: 'runner', username: 'player', display_name: 'Player', avatar_url: null, is_verified: index === 0 ? 1 : 0, played_at: '2026-12-14T12:00:00Z' }))];
     if (sql.includes('SELECT game, best_score, game_state')) return [[{ game: 'garden', best_score: 30, game_state: JSON.stringify({ plots: Array(9).fill(1), points: 30, style: 1 }) }]];
     return sql.includes('SELECT u.username') ? [[{ username: 'player', display_name: 'Player', avatar_url: null, is_verified: 1, score: 80, game: 'runner' }]] : [[]];
   } };
@@ -56,8 +56,11 @@ test('leaderboard returns each player’s highest score and filters private, hid
   const recent = await fetch(`${base}/games/recent-plays`);
   const recentData = await recent.json();
   assert.equal(recentData.entries.length, 20);
+  assert.equal(recentData.entries[0].is_verified, 1);
+  assert.equal(recentData.entries[1].is_verified, 0);
   assert.equal(recentData.nextCursor, 11);
   const recentQuery = calls.find((call) => call.sql.includes('SELECT plays.id'));
+  assert.match(recentQuery.sql, /u\.is_verified/);
   assert.match(recentQuery.sql, /u\.is_private/);
   assert.match(recentQuery.sql, /u\.show_last_active/);
   assert.match(recentQuery.sql, /vine_blocks/);
@@ -73,6 +76,15 @@ test('leaderboard returns each player’s highest score and filters private, hid
     assert.equal(result.status, 200);
     assert.ok(calls.some((call) => call.sql.includes('INSERT INTO vine_game_arcade_progress') && call.params[1] === game && call.params[2] === 30));
   }
+  const sliceCheckpoint = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'slice', score: 100, slice_level: 2, slice_points: 100 }) });
+  assert.equal(sliceCheckpoint.status, 200);
+  const sliceQuery = calls.find((call) => call.sql.includes("VALUES (?, 'slice', ?, ?)"));
+  assert.deepEqual(sliceQuery.params, [42, 100, JSON.stringify({ level: 2, points: 100 }), 2]);
+  assert.match(sliceQuery.sql, /JSON_EXTRACT/);
+  const legacySlice = calls.find((call) => call.sql.includes('VALUES (?, ?, ?, ?)') && call.params[1] === 'slice');
+  assert.match(legacySlice.sql, /IF\(VALUES\(game\) = 'slice', game_state/);
+  const invalidSlice = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'slice', score: 100, slice_level: 2 }) });
+  assert.equal(invalidSlice.status, 400);
   const garden = await fetch(`${base}/games/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: 'garden', score: 30, garden: Array(9).fill(1), garden_style: 1 }) });
   assert.equal(garden.status, 200);
   const progressResponse = await fetch(`${base}/games/progress`);

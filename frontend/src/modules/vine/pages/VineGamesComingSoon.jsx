@@ -11,6 +11,7 @@ import { WARFARE_MAX_LEVEL } from "../games/warfareLogic";
 import VineMultiplayer from "../games/VineMultiplayer";
 import VineRecentPlayers from "../games/VineRecentPlayers";
 import { GardenBuilder, FruitSlice, VineStack, VineHoops, VineBlocks } from "../games/VineArcadeGames";
+import { getFruitSliceCheckpoint } from "../games/fruitSliceLevels";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const WORDS = ["APPLE", "BLOOM", "BRAVE", "BREAD", "BRICK", "CLOUD", "DANCE", "DREAM", "EARTH", "FIELD", "FLAME", "FRESH", "FRUIT", "GAMES", "GRACE", "GRASS", "GREEN", "GROVE", "HAPPY", "HEART", "HOUSE", "LIGHT", "MANGO", "MUSIC", "OCEAN", "PEACE", "PLANT", "RIVER", "SHINE", "SMILE", "SPACE", "SPARK", "STARS", "STORY", "SWEET", "TABLE", "TIGER", "TRAIN", "WATER", "WORLD"];
@@ -191,7 +192,7 @@ export default function VineGames() {
         <button className="vine-game-card scramble" onClick={() => { recordGamePlay('scramble'); setGame("scramble"); }}><span>🔠</span><small>UNSCRAMBLE</small><strong>Word Scramble</strong><p>Untangle words and unlock levels.</p><b>Level {progress.scramble_level || 1} →</b></button>
         <button className="vine-game-card warfare" onClick={() => { recordGamePlay('warfare'); setGame("warfare"); }}><span>🎯</span><small>DODGE & SURVIVE</small><strong>Vine Warfare</strong><p>Dodge the shots, collect fruit, and clear 50 levels.</p><b>{progress.warfare_cleared >= WARFARE_MAX_LEVEL ? "All levels cleared" : `Level ${Math.min(WARFARE_MAX_LEVEL, (progress.warfare_cleared || 0) + 1)}`} →</b></button>
         <button className="vine-game-card garden" onClick={() => { recordGamePlay('garden'); setGame('garden'); }}><span>🌱</span><small>PLANT & GROW</small><strong>Garden Builder</strong><p>Grow flowers and earn garden points.</p><b>{progress.arcade?.garden?.best || 0} points →</b></button>
-        <button className="vine-game-card slice" onClick={() => { recordGamePlay('slice'); setGame('slice'); }}><span>🍉</span><small>SLICE & DODGE</small><strong>Fruit Slice</strong><p>Slice fruit and avoid the bombs.</p><b>Best: {progress.arcade?.slice?.best || 0} →</b></button>
+        <button className="vine-game-card slice" onClick={() => { recordGamePlay('slice'); setGame('slice'); }}><span>🍉</span><small>SLICE & DODGE</small><strong>Fruit Slice</strong><p>Slice fruit and level up.</p><b>Level {getFruitSliceCheckpoint(progress).level} · Best: {progress.arcade?.slice?.best || 0} →</b></button>
         <button className="vine-game-card stack" onClick={() => { recordGamePlay('stack'); setGame('stack'); }}><span>🧱</span><small>STACK IT UP</small><strong>Vine Stack</strong><p>Time your drops and build a tower.</p><b>Best: {progress.arcade?.stack?.best || 0} floors →</b></button>
         <button className="vine-game-card hoops" onClick={() => { recordGamePlay('hoops'); setGame('hoops'); }}><span>🏀</span><small>SHOOT YOUR SHOT</small><strong>Vine Hoops</strong><p>Time ten shots and beat your best.</p><b>Best: {progress.arcade?.hoops?.best || 0} →</b></button>
         <button className="vine-game-card blocks" onClick={() => { recordGamePlay('blocks'); setGame('blocks'); }}><span>🧩</span><small>PLACE & CLEAR</small><strong>Vine Blocks</strong><p>Place shapes and clear the board.</p><b>Best: {progress.arcade?.blocks?.best || 0} →</b></button>

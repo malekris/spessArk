@@ -205,7 +205,7 @@ export default function VineGames() {
         {game === "scramble" && <WordScramble progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "warfare" && <VineWarfare progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "garden" && <GardenBuilder progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "slice" && <FruitSlice progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "slice" && <FruitSlice progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} />}
         {game === "stack" && <VineStack progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "hoops" && <VineHoops progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "blocks" && <VineBlocks progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}

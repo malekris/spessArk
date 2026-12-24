@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { BLOCK_SHAPES, blocksCanPlace, placeBlocks, stackDrop } from './arcadeLogic';
 import './VineArcadeGames.css';
-import { fruitSliceLevelSettings, getFruitSliceCheckpoint, MAX_SLICE_LEVEL } from './fruitSliceLevels';
+import sliceSound from './sounds/fruit-slice.wav';
+import bombSound from './sounds/bomb.wav';
+import freezeSound from './sounds/freeze.wav';
+import { fruitSliceLevelSettings, getFruitSliceCheckpoint, isFruitSliceTimeLevel, shouldSpawnTimeFruit, resolveFruitSliceHit, scoreFruitSliceHits, FRUIT_SLICE_FREEZE_MS, MAX_SLICE_LEVEL } from './fruitSliceLevels';
 
 const bestFor = (progress, game) => progress.arcade?.[game]?.best || 0;
 
@@ -42,7 +45,30 @@ export function VineStack({ progress, save, saving, pendingSave }) {
 }
 
 const FRUITS = ['🍉', '🍊', '🍓', '🍍', '🍎'];
-export function FruitSlice({ progress, save, saving, pendingSave }) {
+export function FruitSlice({ progress, save, saving, pendingSave, username }) {
+  const [soundOn, setSoundOn] = useState(() => {
+    try { return localStorage.getItem('vine_fruit_slice_muted') !== 'true'; } catch { return true; }
+  });
+  const sounds = useRef(null);
+  useEffect(() => {
+    if (!soundOn) return;
+    const clips = { slice: new Audio(sliceSound), bomb: new Audio(bombSound), freeze: new Audio(freezeSound) };
+    sounds.current = clips;
+    return () => {
+      Object.values(clips).forEach((clip) => clip.pause());
+      sounds.current = null;
+    };
+  }, [soundOn]);
+  const playSound = (name) => {
+    const clip = sounds.current?.[name];
+    if (!clip) return;
+    clip.currentTime = 0;
+    clip.play().catch(() => {}); // Gameplay continues if the browser blocks playback.
+  };
+  const toggleSound = () => {
+    setSoundOn(!soundOn);
+    try { localStorage.setItem('vine_fruit_slice_muted', String(soundOn)); } catch { /* Use the setting for this visit. */ }
+  };
   const [checkpoint, setCheckpoint] = useState(() => getFruitSliceCheckpoint(progress));
   const [phase, setPhase] = useState('ready');
   const [mode, setMode] = useState('levels');
@@ -50,12 +76,24 @@ export function FruitSlice({ progress, save, saving, pendingSave }) {
   const [items, setItems] = useState([]);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
-  const scoreRef = useRef(0), timeRef = useRef(60), comboRef = useRef(0), phaseRef = useRef('ready'), counter = useRef(0), hitRef = useRef(new Set());
+  const [frozen, setFrozen] = useState(false);
+  const [message, setMessage] = useState('');
+  const announcementKey = `vine_fruit_slice_powerups_v2:${String(username || 'player').toLowerCase()}`;
+  const [showAnnouncement, setShowAnnouncement] = useState(() => {
+    try { return localStorage.getItem(announcementKey) !== 'seen'; } catch { return true; }
+  });
+  const scoreRef = useRef(0), timeRef = useRef(60), comboRef = useRef(0), phaseRef = useRef('ready'), counter = useRef(0);
+  const itemsRef = useRef([]), frozenAt = useRef(null), freezeTimer = useRef(null), timeMachineUsed = useRef(false), timeMachineSpawned = useRef(false), mysteryMilestone = useRef(0);
   const settings = fruitSliceLevelSettings(phase === 'cleared' ? checkpoint.level - 1 : checkpoint.level);
   const busy = saving || Boolean(pendingSave);
+  const setBoard = (next) => { itemsRef.current = next; setItems(next); };
+  const newFruit = (type = 'fruit') => ({ id: counter.current++, type, icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() });
+  const stopFreeze = () => { clearTimeout(freezeTimer.current); freezeTimer.current = null; frozenAt.current = null; setFrozen(false); };
+  useEffect(() => () => clearTimeout(freezeTimer.current), []);
   useEffect(() => {
     if (phase !== 'playing') return undefined;
     const timer = mode === 'timed' ? setInterval(() => {
+      if (frozenAt.current !== null) return;
       timeRef.current -= 1;
       setTime(Math.max(0, timeRef.current));
       if (timeRef.current <= 0 && phaseRef.current === 'playing') {
@@ -63,43 +101,85 @@ export function FruitSlice({ progress, save, saving, pendingSave }) {
       }
     }, 1000) : null;
     const spawn = setInterval(() => {
+      if (phaseRef.current !== 'playing' || frozenAt.current !== null) return;
+      const timeFruit = itemsRef.current.filter((item) => item.type === 'time');
+      const current = [...itemsRef.current.filter((item) => item.type !== 'time' && Date.now() - item.created < 1800).slice(-6), ...timeFruit];
       const amount = scoreRef.current >= 200 ? 2 : 1;
-      const fresh = Array.from({ length: amount }, () => ({ id: counter.current++, bomb: Math.random() < (mode === 'levels' ? settings.bombChance : .14), icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() }));
-      setItems((current) => [...current.filter((item) => Date.now() - item.created < 1800).slice(-6), ...fresh]);
+      const milestone = Math.floor(comboRef.current / 5);
+      let hasMystery = current.some((item) => item.type === 'mystery');
+      const fresh = Array.from({ length: amount }, () => {
+        let type = Math.random() < (mode === 'levels' ? settings.bombChance : .14) ? 'bomb' : 'fruit';
+        if (type === 'fruit' && !hasMystery && milestone > mysteryMilestone.current && Math.random() < .25) {
+          type = 'mystery'; hasMystery = true; mysteryMilestone.current = milestone;
+        }
+        return newFruit(type);
+      });
+      setBoard([...current, ...fresh]);
     }, mode === 'levels' ? settings.spawnMs : 500);
     return () => { clearInterval(timer); clearInterval(spawn); };
   }, [phase, mode, settings.bombChance, settings.spawnMs]);
-  const hit = (id, bomb) => {
-    if (phaseRef.current !== 'playing' || hitRef.current.has(id)) return;
-    if (hitRef.current.size > 500) hitRef.current.clear();
-    hitRef.current.add(id); setItems((current) => current.filter((item) => item.id !== id));
-    if (bomb) {
-      phaseRef.current = 'over'; setPhase('over');
+  const activateTimeMachine = () => {
+    playSound('freeze');
+    timeMachineUsed.current = true;
+    frozenAt.current = Date.now(); setFrozen(true); setMessage('⏳ Time Machine! Slice the frozen fruit.');
+    // Give the player a wave to slice if the last hit cleared the screen.
+    if (!itemsRef.current.some((item) => item.type !== 'bomb')) setBoard([...itemsRef.current, newFruit(), newFruit(), newFruit()]);
+    freezeTimer.current = setTimeout(() => {
+      const pausedFor = Date.now() - frozenAt.current;
+      setBoard(itemsRef.current.map((item) => ({ ...item, created: item.created + pausedFor })));
+      frozenAt.current = null; freezeTimer.current = null; setFrozen(false); setMessage('Time is moving again!');
+    }, FRUIT_SLICE_FREEZE_MS);
+  };
+  const hit = (id) => {
+    if (phaseRef.current !== 'playing') return;
+    const target = itemsRef.current.find((item) => item.id === id);
+    if (target?.type === 'time') {
+      setBoard(itemsRef.current.filter((item) => item.id !== id));
+      activateTimeMachine();
+      return;
+    }
+    const result = resolveFruitSliceHit(itemsRef.current, id);
+    if (!result) return;
+    playSound(result.bomb ? 'bomb' : 'slice');
+    setBoard(result.remaining);
+    if (result.bomb) {
+      stopFreeze(); phaseRef.current = 'over'; setPhase('over'); setMessage('');
       save({ game: 'slice', score: scoreRef.current });
       return;
     }
-    comboRef.current += 1; setCombo(comboRef.current);
-    scoreRef.current += comboRef.current % 5 === 0 ? 20 : 10;
-    setScore(scoreRef.current);
+    const oldCombo = comboRef.current;
+    comboRef.current += result.fruitCount; setCombo(comboRef.current);
+    scoreRef.current += scoreFruitSliceHits(oldCombo, result.fruitCount); setScore(scoreRef.current);
+    if (result.mystery) setMessage(`✨ Mystery fruit! ${result.fruitCount} fruit sliced.`);
     if (mode === 'levels' && scoreRef.current >= settings.target) {
       const next = { level: checkpoint.level + 1, points: checkpoint.points + scoreRef.current };
-      phaseRef.current = 'cleared'; setPhase('cleared'); setItems([]); setCheckpoint(next);
+      stopFreeze(); phaseRef.current = 'cleared'; setPhase('cleared'); setBoard([]); setCheckpoint(next); setMessage('');
       save({ game: 'slice', score: scoreRef.current, slice_level: next.level, slice_points: next.points });
+      return;
+    }
+    if (shouldSpawnTimeFruit(mode, checkpoint.level, comboRef.current, timeMachineSpawned.current)) {
+      timeMachineSpawned.current = true;
+      setBoard([...itemsRef.current, newFruit('time')]);
+      setMessage('⏳ Time Machine fruit is here! Slice it to freeze time.');
     }
   };
   const start = () => {
-    scoreRef.current = 0; timeRef.current = 60; comboRef.current = 0; hitRef.current = new Set(); phaseRef.current = 'playing';
-    setScore(0); setCombo(0); setTime(60); setItems([]); setPhase('playing');
+    stopFreeze(); scoreRef.current = 0; timeRef.current = 60; comboRef.current = 0; timeMachineUsed.current = false; timeMachineSpawned.current = false; mysteryMilestone.current = 0; phaseRef.current = 'playing';
+    setScore(0); setCombo(0); setTime(60); setBoard([]); setMessage(''); setPhase('playing');
   };
-  const changeMode = (nextMode) => { setMode(nextMode); setPhase('ready'); phaseRef.current = 'ready'; setScore(0); setCombo(0); setTime(60); setItems([]); };
+  const changeMode = (nextMode) => { stopFreeze(); setMode(nextMode); setPhase('ready'); phaseRef.current = 'ready'; setScore(0); setCombo(0); setTime(60); setBoard([]); setMessage(''); };
+  const dismissAnnouncement = () => { try { localStorage.setItem(announcementKey, 'seen'); } catch { /* Dismiss for this visit. */ } setShowAnnouncement(false); };
   const complete = checkpoint.level > MAX_SLICE_LEVEL;
   const levelTotal = phase === 'cleared' ? checkpoint.points : checkpoint.points + score;
-  return <div className="arcade-game"><h2>Fruit Slice 🍉</h2>
+  return <div className="arcade-game"><div className="slice-heading"><h2>Fruit Slice 🍉</h2><button type="button" aria-label="Fruit Slice sound" aria-pressed={soundOn} onClick={toggleSound}>{soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button></div>
+    {showAnnouncement && <div className="slice-whats-new" role="region" aria-label="New in Fruit Slice"><div><strong>New power-ups! ✨</strong><p>Build a streak to find the mystery fruit—it slices every regular fruit on screen. At level 10 and every five levels after, slice 10 fruit to reveal the Time Machine fruit. Slice it to freeze the board for six seconds!</p></div><button type="button" onClick={dismissAnnouncement} aria-label="Dismiss Fruit Slice update">✕</button></div>}
     <p>Swipe or tap fruit for points. Every fifth fruit is worth 20; avoid the bombs!</p>
     {mode === 'levels' ? <div className="slice-level-card"><div><span>YOUR FRUIT JOURNEY</span><strong>{complete ? 'All levels cleared!' : `Level ${phase === 'cleared' ? checkpoint.level - 1 : checkpoint.level}`}</strong></div><div><span>TOTAL POINTS</span><strong>{levelTotal.toLocaleString()}</strong></div><div className="slice-level-progress"><span>{phase === 'cleared' ? 'Level cleared!' : `${Math.min(score, settings.target)} / ${settings.target} points`}</span><progress max={settings.target} value={phase === 'cleared' ? settings.target : Math.min(score, settings.target)} aria-label="Level progress" /></div><small>Saved checkpoint: {checkpoint.points.toLocaleString()} points · Best round: {bestFor(progress, 'slice').toLocaleString()}</small></div> : <div className="arcade-score">{score} <small>POINTS · {mode === 'timed' ? `${time}s` : 'ENDLESS'} · COMBO {combo} · BEST {Math.max(bestFor(progress, 'slice'), score)}</small></div>}
-    <div className="slice-stage" onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (node) hit(Number(node.dataset.sliceId), node.dataset.bomb === 'true'); }}>
-      {phase === 'playing' ? items.map((item) => <button type="button" key={item.id} data-slice-id={item.id} data-bomb={item.bomb} style={{ left: `${item.x}%`, top: `${item.y}%` }} onPointerDown={(event) => { event.preventDefault(); hit(item.id, item.bomb); }} onClick={() => hit(item.id, item.bomb)} aria-label={item.bomb ? 'Bomb' : 'Slice fruit'}>{item.bomb ? '💣' : item.icon}</button>) : <span>{phase === 'cleared' ? complete ? 'Fruit Slice champion! 🏆' : `Level ${checkpoint.level - 1} cleared! 🍉` : phase === 'over' ? mode === 'levels' ? 'Bomb! Try this level again 🍉' : `Round over · ${score} points` : 'Ready to slice? 🍉'}</span>}
+    <div className={`slice-stage${frozen ? ' slice-stage-frozen' : ''}`} onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (node) hit(Number(node.dataset.sliceId)); }}>
+      {phase === 'playing' ? items.map((item) => <button type="button" key={item.id} data-slice-id={item.id} className={item.type === 'mystery' ? 'slice-mystery' : item.type === 'time' ? 'slice-time-fruit' : undefined} style={{ left: `${item.x}%`, top: `${item.y}%` }} onPointerDown={(event) => { event.preventDefault(); hit(item.id); }} onClick={() => hit(item.id)} aria-label={item.type === 'bomb' ? 'Bomb' : item.type === 'mystery' ? 'Mystery fruit: slice all fruit' : item.type === 'time' ? 'Time Machine fruit: slice to freeze time' : 'Slice fruit'}>{item.type === 'bomb' ? '💣' : item.type === 'mystery' ? '🍇' : item.type === 'time' ? '🍊' : item.icon}</button>) : <span>{phase === 'cleared' ? complete ? 'Fruit Slice champion! 🏆' : `Level ${checkpoint.level - 1} cleared! 🍉` : phase === 'over' ? mode === 'levels' ? 'Bomb! Try this level again 🍉' : `Round over · ${score} points` : 'Ready to slice? 🍉'}</span>}
+      {phase === 'playing' && frozen && <div className="slice-freeze-badge">❄️ TIME FROZEN</div>}
     </div>
+    {phase === 'playing' && <p className="slice-power-message" role="status">{message || (mode === 'levels' && isFruitSliceTimeLevel(checkpoint.level) && !timeMachineUsed.current ? `Time Machine: ${Math.min(combo, 10)}/10 fruit` : `Streak: ${combo} fruit`)}</p>}
     {phase !== 'playing' && <><div className="arcade-modes" aria-label="Fruit Slice mode"><button type="button" disabled={busy} aria-pressed={mode === 'levels'} onClick={() => changeMode('levels')}>Levels</button><button type="button" disabled={busy} aria-pressed={mode === 'timed'} onClick={() => changeMode('timed')}>60 seconds</button><button type="button" disabled={busy} aria-pressed={mode === 'endless'} onClick={() => changeMode('endless')}>Endless</button></div>{!(mode === 'levels' && complete) && <button className="arcade-action" disabled={busy} onClick={start}>{mode === 'levels' ? phase === 'cleared' ? `Next: Level ${checkpoint.level} →` : phase === 'over' ? `Retry level ${checkpoint.level}` : `Play level ${checkpoint.level}` : phase === 'over' ? 'Play again' : 'Start slicing'}</button>}{mode === 'levels' && <p className="arcade-hint">Clear each level to save your total and unlock the next. If you hit a bomb, retry from your last checkpoint. Your best round stays on the leaderboard.</p>}</>}
   </div>;
 }

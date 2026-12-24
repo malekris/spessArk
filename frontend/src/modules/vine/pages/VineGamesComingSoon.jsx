@@ -49,6 +49,9 @@ function GamesLeaderboard({ token, revision }) {
 }
 
 export default function VineGames() {
+  useEffect(() => {
+    document.title = "Vine — Games";
+  }, []);
   const [player, setPlayer] = useState(() => getVineUser() || {});
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [game, setGame] = useState("");

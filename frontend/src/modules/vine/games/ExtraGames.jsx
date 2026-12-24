@@ -3,7 +3,7 @@ import { addMergeTile, mergeHasMoves, moveMerge, scrambleWord, SCRAMBLE_WORDS, v
 
 const freshBoard = () => addMergeTile(addMergeTile(Array(16).fill(0)));
 
-export function VineMerge({ progress, save, saving, pendingSave }) {
+export function VineMerge({ progress, save, saving, pendingSave, points }) {
   const saved = validMergeState(progress.merge_state) ? progress.merge_state : null;
   const [state, setState] = useState(() => saved || { board: freshBoard(), score: 0 });
   const [confirmReset, setConfirmReset] = useState(false);
@@ -15,6 +15,7 @@ export function VineMerge({ progress, save, saving, pendingSave }) {
     const result = moveMerge(state.board, direction);
     if (!result.changed) return;
     const next = { board: addMergeTile(result.board), score: state.score + result.score };
+    points.add('merge', result.score);
     setState(next);
     save({ game: 'merge', ...next });
   };
@@ -44,7 +45,7 @@ export function VineMerge({ progress, save, saving, pendingSave }) {
   </>;
 }
 
-export function WordScramble({ progress, save, saving, pendingSave }) {
+export function WordScramble({ progress, save, saving, pendingSave, points }) {
   const [level, setLevel] = useState(progress.scramble_level || 1);
   const [guess, setGuess] = useState('');
   const [message, setMessage] = useState('');
@@ -56,6 +57,7 @@ export function WordScramble({ progress, save, saving, pendingSave }) {
     event.preventDefault();
     if (!word || busy || solved) return;
     if (guess.trim().toUpperCase() !== word) { setShowHint(true); setMessage('Not quite. Give it another try!'); return; }
+    points.add('scramble', word.length);
     setSolved(true); setMessage('You got it! 🌱'); save({ game: 'scramble', level: level + 1 });
   };
   if (!word) return <><h2>Word Scramble 🔠</h2><p className="vine-game-result">You finished all {SCRAMBLE_WORDS.length} words! More are coming soon. 🌟</p></>;

@@ -3,7 +3,7 @@ import { startWarfare, stepWarfare, warfareConfig, warfareShotHeight, WARFARE_MA
 import { createRunnerSounds } from './runnerSounds';
 import './VineWarfare.css';
 
-export default function VineWarfare({ progress, save, saving, pendingSave }) {
+export default function VineWarfare({ progress, save, saving, pendingSave, points }) {
   const unlocked = Math.min(WARFARE_MAX_LEVEL, (progress.warfare_cleared || 0) + 1);
   const [chosenLevel, setChosenLevel] = useState(unlocked);
   const [scene, setScene] = useState(() => ({ ...startWarfare(unlocked), status: 'ready' }));
@@ -48,6 +48,7 @@ export default function VineWarfare({ progress, save, saving, pendingSave }) {
       lastTime = time;
       const previous = sceneRef.current;
       const next = stepWarfare(previous, controls.current, elapsed, playfieldRef.current?.clientWidth);
+      if (next.dodged > previous.dodged) points.add('warfare', next.dodged - previous.dodged);
       if (next.fired > previous.fired) sounds.current.play('warfareShot');
       if (previous.jumpY === 0 && next.jumpY > 0) sounds.current.play('warfareJump');
       if (next.invulnerable > previous.invulnerable) sounds.current.play('warfareHit');

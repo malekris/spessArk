@@ -85,7 +85,22 @@ export default function createVineDelightRouter({
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (user_id, game)
       )
-    `); })().catch((error) => { gamesSchemaPromise = null; throw error; });
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_arcade_totals (
+        user_id INT NOT NULL,
+        game VARCHAR(20) NOT NULL,
+        points BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, game)
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_arcade_sessions (
+        user_id INT NOT NULL,
+        session_id VARCHAR(64) NOT NULL,
+        game VARCHAR(20) NOT NULL,
+        points INT UNSIGNED NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, session_id, game)
+      )
+    `); await db.query(`CREATE TABLE IF NOT EXISTS vine_multiplayer_matches (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, player1 INT NOT NULL, player2 INT NOT NULL, game VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL, state_json TEXT NULL, version INT NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX (player1, status), INDEX (player2, status))`); })().catch((error) => { gamesSchemaPromise = null; throw error; });
     return gamesSchemaPromise;
   };
 
@@ -104,11 +119,24 @@ export default function createVineDelightRouter({
         try { savedState = JSON.parse(item.game_state || 'null'); } catch { /* Ignore invalid saved state. */ }
         arcade[item.game] = { best: Number(item.best_score || 0), state: savedState };
       }
+      const baselines = {
+        word: Number(row?.word_wins || 0), memory: Math.max(0, Number(row?.memory_level || 1) - 1),
+        runner: Number(row?.runner_best || 0), merge: Number(extra?.merge_best || 0),
+        scramble: Math.max(0, Number(extra?.scramble_level || 1) - 1), warfare: Number(warfareRows[0]?.levels_cleared || 0),
+        ...Object.fromEntries(['garden', 'slice', 'stack', 'hoops', 'blocks'].map((game) =>
+          [game, Number(game === 'slice' ? arcade.slice?.state?.points ?? arcade.slice?.best ?? 0 : arcade[game]?.best || 0)])),
+      };
+      await db.query('INSERT IGNORE INTO vine_arcade_totals (user_id, game, points) VALUES ?', [
+        Object.entries(baselines).map(([game, points]) => [Number(req.user.id), game, points]),
+      ]);
+      const [savedTotals] = await db.query('SELECT game, points FROM vine_arcade_totals WHERE user_id = ?', [Number(req.user.id)]);
+      const game_totals = Object.fromEntries(savedTotals.map((entry) => [entry.game, Number(entry.points)]));
+      arcade.slice = { ...arcade.slice, total: game_totals.slice || 0 };
       let guesses = [];
       let mergeState = null;
       try { guesses = JSON.parse(row?.word_guesses || '[]'); } catch { /* Older invalid data is ignored. */ }
       try { mergeState = JSON.parse(extra?.merge_state || 'null'); } catch { /* Invalid saved games are ignored. */ }
-      return res.json({ word_day: row?.word_day || '', word_guesses: Array.isArray(guesses) ? guesses : [], word_wins: Number(row?.word_wins || 0), memory_level: Number(row?.memory_level || 1), runner_best: Number(row?.runner_best || 0), merge_best: Number(extra?.merge_best || 0), merge_state: mergeState, scramble_level: Number(extra?.scramble_level || 1), warfare_cleared: Number(warfareRows[0]?.levels_cleared || 0), arcade });
+      return res.json({ game_totals, word_day: row?.word_day || '', word_guesses: Array.isArray(guesses) ? guesses : [], word_wins: Number(row?.word_wins || 0), memory_level: Number(row?.memory_level || 1), runner_best: Number(row?.runner_best || 0), merge_best: Number(extra?.merge_best || 0), merge_state: mergeState, scramble_level: Number(extra?.scramble_level || 1), warfare_cleared: Number(warfareRows[0]?.levels_cleared || 0), arcade });
     } catch (error) { console.error('Vine games progress error:', error); return res.status(500).json({ message: 'Could not load game progress' }); }
   });
 
@@ -155,21 +183,38 @@ export default function createVineDelightRouter({
       await ensureAdvancedSettingsSchema();
       const viewerId = Number(req.user.id);
       const measures = [
-        ['merge', 'COALESCE(extra.merge_best, 0)'], ['runner', 'progress.runner_best'], ['word', 'progress.word_wins'],
-        ['memory', 'IF(progress.memory_level > 1, progress.memory_level, 0)'], ['scramble', 'IF(COALESCE(extra.scramble_level, 1) > 1, extra.scramble_level, 0)'], ['warfare', 'COALESCE(warfare.levels_cleared, 0)'],
+        ['merge', 'COALESCE(extra.merge_best, 0)'], ['runner', 'COALESCE(progress.runner_best, 0)'], ['word', 'COALESCE(progress.word_wins, 0)'],
+        ['memory', 'GREATEST(COALESCE(progress.memory_level, 1) - 1, 0)'], ['scramble', 'GREATEST(COALESCE(extra.scramble_level, 1) - 1, 0)'], ['warfare', 'COALESCE(warfare.levels_cleared, 0)'],
         ...['garden', 'slice', 'stack', 'hoops', 'blocks'].map((game) => [game, `COALESCE(arcade.${game}, 0)`]),
       ];
-      const maxScore = `GREATEST(${measures.map(([, expression]) => expression).join(', ')})`;
-      const scoreGame = measures.map(([game, expression]) => `WHEN ${expression} = ${maxScore} THEN '${game}'`).join(' ');
+      const combined = measures.map(([game, fallback]) => `COALESCE(totals.${game}, ${fallback})`).join(' + ');
+      const totalScore = `(${combined} + COALESCE(multiplayer.points, 0))`;
       const [rows] = await db.query(`
         SELECT u.username, u.display_name, u.avatar_url, u.is_verified,
-          ${maxScore} AS score, CASE ${scoreGame} END AS game
-        FROM vine_game_progress progress
+          ${totalScore} AS score, 'all' AS game
+        FROM vine_users u
+        LEFT JOIN vine_game_progress progress ON progress.user_id = u.id
         LEFT JOIN vine_game_extra_progress extra ON extra.user_id = progress.user_id
         LEFT JOIN vine_game_warfare_progress warfare ON warfare.user_id = progress.user_id
-        LEFT JOIN (SELECT user_id, ${['garden', 'slice', 'stack', 'hoops', 'blocks'].map((game) => `MAX(CASE WHEN game = '${game}' THEN best_score ELSE 0 END) AS ${game}`).join(', ')} FROM vine_game_arcade_progress GROUP BY user_id) arcade ON arcade.user_id = progress.user_id
-        JOIN vine_users u ON u.id = progress.user_id
-        WHERE ${maxScore} > 0
+        LEFT JOIN (SELECT user_id, ${['garden', 'slice', 'stack', 'hoops', 'blocks'].map((game) => {
+          const score = game === 'slice'
+            ? "COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(game_state, '$.points')) AS UNSIGNED), best_score)"
+            : 'best_score';
+          return `MAX(CASE WHEN game = '${game}' THEN ${score} ELSE 0 END) AS ${game}`;
+        }).join(', ')} FROM vine_game_arcade_progress GROUP BY user_id) arcade ON arcade.user_id = progress.user_id
+        LEFT JOIN (SELECT user_id, ${measures.map(([game]) =>
+          `MAX(CASE WHEN game = '${game}' THEN points END) AS ${game}`).join(', ')}
+          FROM vine_arcade_totals GROUP BY user_id) totals ON totals.user_id = u.id
+        LEFT JOIN (
+          SELECT player_id, SUM(points) AS points FROM (
+            SELECT player1 AS player_id, COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(state_json, '$.scores[0]')) AS UNSIGNED), 0) AS points
+            FROM vine_multiplayer_matches WHERE state_json IS NOT NULL AND status IN ('playing', 'finished')
+            UNION ALL
+            SELECT player2 AS player_id, COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(state_json, '$.scores[1]')) AS UNSIGNED), 0) AS points
+            FROM vine_multiplayer_matches WHERE state_json IS NOT NULL AND status IN ('playing', 'finished')
+          ) match_scores GROUP BY player_id
+        ) multiplayer ON multiplayer.player_id = u.id
+        WHERE ${totalScore} > 0
           AND COALESCE(u.is_private, 0) = 0
           AND COALESCE(u.hide_from_search, 0) = 0
           AND u.deactivated_at IS NULL
@@ -183,6 +228,48 @@ export default function createVineDelightRouter({
       `, [viewerId, viewerId]);
       return res.json({ entries: rows.map((row) => ({ username: row.username, display_name: row.display_name || row.username, avatar_url: row.avatar_url, is_verified: Number(row.is_verified) === 1, score: Number(row.score), game: row.game })) });
     } catch (error) { console.error('Vine games leaderboard error:', error); return res.status(500).json({ message: 'Could not load leaderboard' }); }
+  });
+
+  router.post('/games/points', authenticate, async (req, res) => {
+    const sessions = req.body?.sessions;
+    if (!Array.isArray(sessions) || sessions.length < 1 || sessions.length > 100 ||
+      sessions.some((session) => !session || typeof session !== 'object' || !/^[a-z0-9:_-]{1,64}$/i.test(String(session.id)) ||
+        !['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'stack', 'hoops', 'blocks'].includes(session.game) ||
+        !Number.isSafeInteger(session.points) || session.points < 0 || session.points > 100000000)) {
+      return res.status(400).json({ message: 'Invalid arcade points' });
+    }
+    let connection;
+    try {
+      await ensureGamesSchema();
+      const userId = Number(req.user.id);
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query('INSERT IGNORE INTO vine_game_progress (user_id) VALUES (?)', [userId]);
+      // Serialize batches per account before locking individual game totals.
+      const [totals] = await connection.query('SELECT game, points FROM vine_arcade_totals WHERE user_id = ? ORDER BY game FOR UPDATE', [userId]);
+      const initialized = new Set(totals.map((entry) => entry.game));
+      if (sessions.some((session) => !initialized.has(session.game))) {
+        await connection.rollback();
+        return res.status(409).json({ message: 'Load your game progress before saving points' });
+      }
+      let earned = 0;
+      for (const session of sessions) {
+        await connection.query('INSERT IGNORE INTO vine_arcade_sessions (user_id, session_id, game) VALUES (?, ?, ?)', [userId, session.id, session.game]);
+        const [previous] = await connection.query('SELECT points FROM vine_arcade_sessions WHERE user_id = ? AND session_id = ? AND game = ? FOR UPDATE', [userId, session.id, session.game]);
+        const delta = Math.max(0, session.points - Number(previous[0].points));
+        earned += delta;
+        await connection.query('UPDATE vine_arcade_totals SET points = points + ? WHERE user_id = ? AND game = ?', [delta, userId, session.game]);
+        await connection.query('UPDATE vine_arcade_sessions SET points = GREATEST(points, ?) WHERE user_id = ? AND session_id = ? AND game = ?', [session.points, userId, session.id, session.game]);
+      }
+      await connection.commit();
+      return res.json({ total: totals.reduce((sum, entry) => sum + Number(entry.points), 0) + earned });
+    } catch (error) {
+      if (connection) await connection.rollback();
+      console.error('Vine arcade points error:', error);
+      return res.status(500).json({ message: 'Could not save arcade points' });
+    } finally {
+      connection?.release();
+    }
   });
 
   router.post('/games/progress', authenticate, async (req, res) => {
@@ -213,6 +300,17 @@ export default function createVineDelightRouter({
       } else if (['garden', 'slice', 'stack', 'hoops', 'blocks'].includes(game) && Number.isInteger(score) && score >= 0 && score <= 1000000 && (game !== 'garden' || (Array.isArray(garden) && garden.length === 9 && garden.every((plot) => Number.isInteger(plot) && plot >= 0 && plot <= 3) && Number.isInteger(garden_style) && garden_style >= 0 && garden_style <= 3 && score >= [0, 30, 80, 150][garden_style]))) {
         await db.query("INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)), game_state = IF(VALUES(game) = 'slice', game_state, VALUES(game_state))", [userId, game, score, game === 'garden' ? JSON.stringify({ plots: garden, points: score, style: garden_style }) : null]);
       } else return res.status(400).json({ message: 'Invalid game progress' });
+      // Older clients still report snapshots through this endpoint.
+      if (req.body.points_tracked !== true) {
+        let historicalScore = score;
+        if (game === 'word') {
+          const [saved] = await db.query('SELECT word_wins FROM vine_game_progress WHERE user_id = ?', [userId]);
+          historicalScore = Number(saved[0]?.word_wins || 0);
+        } else if (game === 'memory' || game === 'scramble') historicalScore = Math.max(0, level - 1);
+        else if (game === 'warfare') historicalScore = level;
+        else if (game === 'slice' && slice_points !== undefined) historicalScore = slice_points;
+        await db.query('INSERT INTO vine_arcade_totals (user_id, game, points) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE points = GREATEST(points, VALUES(points))', [userId, game, historicalScore]);
+      }
       return res.json({ success: true });
     } catch (error) { console.error('Vine games save error:', error); return res.status(500).json({ message: 'Could not save game progress' }); }
   });

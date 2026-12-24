@@ -10,7 +10,7 @@ import { fruitSliceLevelSettings, getFruitSliceCheckpoint, isFruitSliceTimeLevel
 
 const bestFor = (progress, game) => progress.arcade?.[game]?.best || 0;
 
-export function GardenBuilder({ progress, save, saving, pendingSave }) {
+export function GardenBuilder({ progress, save, saving, pendingSave, points: bank }) {
   const saved = progress.arcade?.garden?.state;
   const [garden, setGarden] = useState(() => Array.isArray(saved?.plots) && saved.plots.length === 9 ? saved.plots : Array(9).fill(0));
   const [points, setPoints] = useState(() => Number(saved?.points) || 0);
@@ -21,6 +21,7 @@ export function GardenBuilder({ progress, save, saving, pendingSave }) {
     const plots = [...garden]; const harvested = plots[index] === 3;
     plots[index] = harvested ? 0 : plots[index] + 1;
     const nextPoints = Math.min(1000000, points + (harvested ? 10 : 0));
+    bank.add('garden', harvested ? 10 : 1);
     setGarden(plots); setPoints(nextPoints); save({ game: 'garden', score: nextPoints, garden: plots, garden_style: style });
   };
   const flowers = ['🌻', '🌷', '🌺', '🌹']; const unlock = [0, 30, 80, 150];
@@ -28,7 +29,7 @@ export function GardenBuilder({ progress, save, saving, pendingSave }) {
   return <div className="arcade-game"><h2>Garden Builder 🌱</h2><p>Plant, water, grow, and harvest. Each flower earns 10 garden points.</p><div className="arcade-score">{points} <small>GARDEN POINTS · {Math.floor(points / 50) + 1} GARDEN LEVEL</small></div><div className="garden-plots">{garden.map((plot, index) => <button key={index} type="button" disabled={busy} aria-label={`${actions[plot]} in plot ${index + 1}`} onClick={() => tend(index)}><span>{stages[plot]}</span><small>{actions[plot]}</small></button>)}</div><div className="garden-styles" aria-label="Choose flower style">{flowers.map((flower, index) => <button type="button" key={flower} disabled={busy || points < unlock[index]} aria-pressed={style === index} aria-label={points < unlock[index] ? `Unlock flower at ${unlock[index]} points` : `Choose flower ${index + 1}`} onClick={() => { setStyle(index); save({ game: 'garden', score: points, garden, garden_style: index }); }}>{flower}<small>{points < unlock[index] ? `${unlock[index]} pts` : style === index ? 'Selected' : 'Choose'}</small></button>)}</div><p className="arcade-hint">Unlock flowers as you earn points. Your garden is saved to your account.</p></div>;
 }
 
-export function VineStack({ progress, save, saving, pendingSave }) {
+export function VineStack({ progress, save, saving, pendingSave, points }) {
   const [state, setState] = useState({ phase: 'ready', left: 0, direction: 1, base: 25, width: 50, floors: 0 });
   const latest = useRef(state); latest.current = state;
   useEffect(() => {
@@ -40,6 +41,7 @@ export function VineStack({ progress, save, saving, pendingSave }) {
     const s = latest.current; if (s.phase !== 'playing') return;
     const result = stackDrop(s.base, s.left, s.width);
     if (!result || result.width < 3) { const next = { ...s, phase: 'over' }; latest.current = next; setState(next); save({ game: 'stack', score: s.floors }); return; }
+    points.add('stack', 1);
     const next = { ...s, base: result.left, width: result.width, floors: s.floors + 1 }; latest.current = next; setState(next);
   };
   const start = () => { const next = { phase: 'playing', left: 0, direction: 1, base: 25, width: 50, floors: 0 }; latest.current = next; setState(next); };
@@ -47,7 +49,8 @@ export function VineStack({ progress, save, saving, pendingSave }) {
 }
 
 const FRUITS = ['🍉', '🍊', '🍓', '🍍', '🍎'];
-export function FruitSlice({ progress, save, saving, pendingSave, username }) {
+export function FruitSlice({ progress, save, saving, pendingSave, username, points }) {
+  const journey = { total: points.totalFor('slice'), status: points.status, add: (amount) => points.add('slice', amount), flush: points.flush };
   const [soundOn, setSoundOn] = useState(() => {
     try { return localStorage.getItem('vine_fruit_slice_muted') !== 'true'; } catch { return true; }
   });
@@ -162,16 +165,20 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
     else playSound('slice');
     setBoard(result.remaining);
     if (result.bomb) {
+      void journey.flush();
       stopFreeze(); phaseRef.current = 'over'; setPhase('over'); setMessage('');
       save({ game: 'slice', score: scoreRef.current });
       return;
     }
     const oldCombo = comboRef.current;
     comboRef.current += result.fruitCount; setCombo(comboRef.current);
-    scoreRef.current += scoreFruitSliceHits(oldCombo, result.fruitCount); setScore(scoreRef.current);
+    const gained = scoreFruitSliceHits(oldCombo, result.fruitCount);
+    journey.add(gained);
+    scoreRef.current += gained; setScore(scoreRef.current);
     if (result.mystery) setMessage(`✨ Mystery fruit! ${result.fruitCount} fruit sliced.`);
     if (mode === 'levels' && scoreRef.current >= settings.target) {
       const next = { level: checkpoint.level + 1, points: checkpoint.points + scoreRef.current };
+      void journey.flush();
       stopFreeze(); phaseRef.current = 'cleared'; setPhase('cleared'); setBoard([]); setCheckpoint(next); setMessage('');
       save({ game: 'slice', score: scoreRef.current, slice_level: next.level, slice_points: next.points });
       return;
@@ -189,9 +196,10 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
   const changeMode = (nextMode) => { stopFreeze(); setMode(nextMode); setPhase('ready'); phaseRef.current = 'ready'; setScore(0); setCombo(0); setTime(60); setBoard([]); setMessage(''); };
   const dismissAnnouncement = () => { try { localStorage.setItem(announcementKey, 'seen'); } catch { /* Dismiss for this visit. */ } setShowAnnouncement(false); };
   const complete = checkpoint.level > MAX_SLICE_LEVEL;
-  const levelTotal = phase === 'cleared' ? checkpoint.points : checkpoint.points + score;
+  const levelTotal = journey.total;
   return <div className="arcade-game"><div className="slice-heading"><h2>Fruit Slice 🍉</h2><button type="button" aria-label="Fruit Slice sound" aria-pressed={soundOn} onClick={toggleSound}>{soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button></div>
     {showAnnouncement && <div className="slice-whats-new" role="region" aria-label="New in Fruit Slice"><div><strong>New power-ups! ✨</strong><p>Build a streak to find the mystery fruit—it slices every regular fruit on screen. At level 10 and every five levels after, slice 10 fruit to reveal the Time Machine fruit. Slice it to freeze the board for six seconds!</p></div><button type="button" onClick={dismissAnnouncement} aria-label="Dismiss Fruit Slice update">✕</button></div>}
+    <p className="arcade-hint" role="status">{journey.total.toLocaleString()} journey points · {journey.status || 'Every fruit counts'}</p>
     <p>Swipe or tap fruit for points. Every fifth fruit is worth 20; avoid the bombs!</p>
     {mode === 'levels' ? <div className="slice-level-card"><div><span>YOUR FRUIT JOURNEY</span><strong>{complete ? 'All levels cleared!' : `Level ${phase === 'cleared' ? checkpoint.level - 1 : checkpoint.level}`}</strong></div><div><span>TOTAL POINTS</span><strong>{levelTotal.toLocaleString()}</strong></div><div className="slice-level-progress"><span>{phase === 'cleared' ? 'Level cleared!' : `${Math.min(score, settings.target)} / ${settings.target} points`}</span><progress max={settings.target} value={phase === 'cleared' ? settings.target : Math.min(score, settings.target)} aria-label="Level progress" /></div><small>Saved checkpoint: {checkpoint.points.toLocaleString()} points · Best round: {bestFor(progress, 'slice').toLocaleString()}</small></div> : <div className="arcade-score">{score} <small>POINTS · {mode === 'timed' ? `${time}s` : 'ENDLESS'} · COMBO {combo} · BEST {Math.max(bestFor(progress, 'slice'), score)}</small></div>}
     <div className={`slice-stage${frozen ? ' slice-stage-frozen' : ''}`} onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (node) hit(Number(node.dataset.sliceId)); }}>
@@ -199,24 +207,24 @@ export function FruitSlice({ progress, save, saving, pendingSave, username }) {
       {phase === 'playing' && frozen && <div className="slice-freeze-badge">❄️ TIME FROZEN</div>}
     </div>
     {phase === 'playing' && <p className="slice-power-message" role="status">{message || (mode === 'levels' && isFruitSliceTimeLevel(checkpoint.level) && !timeMachineUsed.current ? `Time Machine: ${Math.min(combo, 10)}/10 fruit` : `Streak: ${combo} fruit`)}</p>}
-    {phase !== 'playing' && <><div className="arcade-modes" aria-label="Fruit Slice mode"><button type="button" disabled={busy} aria-pressed={mode === 'levels'} onClick={() => changeMode('levels')}>Levels</button><button type="button" disabled={busy} aria-pressed={mode === 'timed'} onClick={() => changeMode('timed')}>60 seconds</button><button type="button" disabled={busy} aria-pressed={mode === 'endless'} onClick={() => changeMode('endless')}>Endless</button></div>{!(mode === 'levels' && complete) && <button className="arcade-action" disabled={busy} onClick={start}>{mode === 'levels' ? phase === 'cleared' ? `Next: Level ${checkpoint.level} →` : phase === 'over' ? `Retry level ${checkpoint.level}` : `Play level ${checkpoint.level}` : phase === 'over' ? 'Play again' : 'Start slicing'}</button>}{mode === 'levels' && <p className="arcade-hint">Clear each level to save your total and unlock the next. If you hit a bomb, retry from your last checkpoint. Your best round stays on the leaderboard.</p>}</>}
+    {phase !== 'playing' && <><div className="arcade-modes" aria-label="Fruit Slice mode"><button type="button" disabled={busy} aria-pressed={mode === 'levels'} onClick={() => changeMode('levels')}>Levels</button><button type="button" disabled={busy} aria-pressed={mode === 'timed'} onClick={() => changeMode('timed')}>60 seconds</button><button type="button" disabled={busy} aria-pressed={mode === 'endless'} onClick={() => changeMode('endless')}>Endless</button></div>{!(mode === 'levels' && complete) && <button className="arcade-action" disabled={busy} onClick={start}>{mode === 'levels' ? phase === 'cleared' ? `Next: Level ${checkpoint.level} →` : phase === 'over' ? `Retry level ${checkpoint.level}` : `Play level ${checkpoint.level}` : phase === 'over' ? 'Play again' : 'Start slicing'}</button>}{mode === 'levels' && <p className="arcade-hint">Clear each level to save your total and unlock the next. If you hit a bomb, retry from your last checkpoint. Every sliced fruit adds to your journey points and leaderboard score, even if you hit a bomb.</p>}</>}
   </div>;
 }
 
-export function VineHoops({ progress, save, saving, pendingSave }) {
+export function VineHoops({ progress, save, saving, pendingSave, points }) {
   const [phase, setPhase] = useState('ready'); const [marker, setMarker] = useState(0); const [balls, setBalls] = useState(10); const [score, setScore] = useState(0); const [message, setMessage] = useState('');
   const markerRef = useRef(0), direction = useRef(1), lock = useRef(false), swipeStart = useRef(null);
   const zoneCentre = 40 + ((10 - balls) % 5) * 5;
   useEffect(() => { if (phase !== 'playing') return undefined; const timer = setInterval(() => { let next = markerRef.current + direction.current * 2.4; if (next >= 100 || next <= 0) { next = Math.max(0, Math.min(100, next)); direction.current *= -1; } markerRef.current = next; setMarker(next); }, 30); return () => clearInterval(timer); }, [phase]);
-  const shoot = () => { if (phase !== 'playing' || lock.current) return; lock.current = true; const scored = Math.abs(markerRef.current - zoneCentre) <= 10; const nextScore = score + (scored ? 10 : 0), remaining = balls - 1; setScore(nextScore); setBalls(remaining); setMessage(scored ? 'Nothing but net! 🏀' : 'Missed! Line up the green.'); if (!remaining) { setPhase('over'); save({ game: 'hoops', score: nextScore }); } lock.current = false; };
+  const shoot = () => { if (phase !== 'playing' || lock.current) return; lock.current = true; const scored = Math.abs(markerRef.current - zoneCentre) <= 10; const nextScore = score + (scored ? 10 : 0), remaining = balls - 1; if (scored) points.add('hoops', 10); setScore(nextScore); setBalls(remaining); setMessage(scored ? 'Nothing but net! 🏀' : 'Missed! Line up the green.'); if (!remaining) { setPhase('over'); save({ game: 'hoops', score: nextScore }); } lock.current = false; };
   const start = () => { markerRef.current = 0; direction.current = 1; setMarker(0); setBalls(10); setScore(0); setMessage(''); setPhase('playing'); };
   return <div className="arcade-game"><h2>Vine Hoops 🏀</h2><p>Swipe up or tap Shoot when the marker is in the green. You have 10 balls.</p><div className="arcade-score">{score} <small>POINTS · {balls} BALLS · BEST {Math.max(bestFor(progress, 'hoops'), score)}</small></div><div className="hoops-stage" onPointerDown={(event) => { if (phase !== 'playing') return; swipeStart.current = event.clientY; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerUp={(event) => { if (swipeStart.current !== null && swipeStart.current - event.clientY > 25) shoot(); swipeStart.current = null; }} onPointerCancel={() => { swipeStart.current = null; }}><span>🏀</span><strong style={{ transform: `translateX(${(zoneCentre - 50) * 2}px)` }}>🥅</strong></div><div className="hoops-meter" aria-label={`Shot meter ${Math.round(marker)} of 100`}><span className="hoops-zone" style={{ left: `${zoneCentre - 10}%` }} /><i style={{ left: `${marker}%` }} /></div>{phase === 'playing' ? <button className="arcade-action" onClick={shoot}>Shoot 🏀</button> : <button className="arcade-action" disabled={saving || Boolean(pendingSave)} onClick={start}>{phase === 'over' ? 'Play again' : 'Start shooting'}</button>}<p className="arcade-hint" role="status">{message}</p></div>;
 }
 
 const randomPieces = () => Array.from({ length: 3 }, () => BLOCK_SHAPES[Math.floor(Math.random() * BLOCK_SHAPES.length)]);
-export function VineBlocks({ progress, save, saving, pendingSave }) {
+export function VineBlocks({ progress, save, saving, pendingSave, points }) {
   const [board, setBoard] = useState(Array(36).fill(0)); const [pieces, setPieces] = useState(randomPieces); const [selected, setSelected] = useState(0); const [score, setScore] = useState(0); const [over, setOver] = useState(false);
-  const drop = (index) => { if (over || saving || pendingSave || !pieces[selected]) return; const result = placeBlocks(board, pieces[selected], Math.floor(index / 6), index % 6); if (!result) return; const remaining = pieces.map((piece, i) => i === selected ? null : piece); const nextPieces = remaining.every((piece) => !piece) ? randomPieces() : remaining; const nextScore = score + result.points; setBoard(result.board); setScore(nextScore); setPieces(nextPieces); setSelected(Math.max(0, nextPieces.findIndex(Boolean))); if (!blocksCanPlace(result.board, nextPieces)) { setOver(true); save({ game: 'blocks', score: nextScore }); } };
+  const drop = (index) => { if (over || saving || pendingSave || !pieces[selected]) return; const result = placeBlocks(board, pieces[selected], Math.floor(index / 6), index % 6); if (!result) return; const remaining = pieces.map((piece, i) => i === selected ? null : piece); const nextPieces = remaining.every((piece) => !piece) ? randomPieces() : remaining; const nextScore = score + result.points; points.add('blocks', result.points); setBoard(result.board); setScore(nextScore); setPieces(nextPieces); setSelected(Math.max(0, nextPieces.findIndex(Boolean))); if (!blocksCanPlace(result.board, nextPieces)) { setOver(true); save({ game: 'blocks', score: nextScore }); } };
   const reset = () => { setBoard(Array(36).fill(0)); setPieces(randomPieces()); setSelected(0); setScore(0); setOver(false); };
   return <div className="arcade-game"><h2>Vine Blocks 🧩</h2><p>Choose a shape, then tap its top-left position on the board. Fill rows or columns to clear them.</p><div className="arcade-score">{score} <small>POINTS · BEST {Math.max(bestFor(progress, 'blocks'), score)}</small></div><div className="blocks-board" aria-label="Blocks board">{board.map((cell, index) => <button type="button" key={index} className={cell ? 'filled' : ''} disabled={over} onClick={() => drop(index)} aria-label={`Row ${Math.floor(index / 6) + 1}, column ${index % 6 + 1}${cell ? ', occupied' : ''}`} />)}</div><div className="blocks-pieces" aria-label="Choose a block">{pieces.map((piece, i) => <button type="button" key={i} disabled={!piece || over} className={selected === i ? 'selected' : ''} aria-label={`Shape ${i + 1}${selected === i ? ', selected' : ''}`} onClick={() => setSelected(i)}><span className="blocks-mini">{Array.from({ length: 9 }, (_, n) => <i key={n} className={piece?.some(([y, x]) => y === Math.floor(n / 3) && x === n % 3) ? 'filled' : ''} />)}</span></button>)}</div>{over && <><p className="arcade-result">No more space! You scored {score}.</p><button className="arcade-action" disabled={saving || Boolean(pendingSave)} onClick={reset}>Play again</button></>}</div>;
 }

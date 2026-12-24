@@ -95,3 +95,13 @@ test('fast levels keep the player a reaction distance from the firing point', ()
     assert.equal(state.health, 100);
   }
 });
+
+test('a dodged bullet awards progress once while a hit awards none', () => {
+  const state = startWarfare(1);
+  const escaped = stepWarfare({ ...state, bullets: [{ id: 0, x: -3.9, height: 23 }] }, {}, .05);
+  assert.equal(escaped.dodged, 1);
+  assert.equal(stepWarfare(escaped, {}, .05).dodged, 1);
+  const hit = stepWarfare({ ...state, bullets: [{ id: 0, x: 18, height: 23 }] }, {}, .05);
+  assert.equal(hit.dodged, 0);
+  assert.ok(hit.health < state.health);
+});

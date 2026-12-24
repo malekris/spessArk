@@ -13,7 +13,7 @@ export function warfareShotHeight(level, shotIndex) {
 
 export function startWarfare(level) {
   const config = warfareConfig(level);
-  return { level: config.level, health: 100, x: 18, jumpY: 0, jumpVelocity: 0, ducking: false, bullets: [], fired: 0, shotTimer: .9, invulnerable: 0, fruitAvailable: true, fruitTimer: 0, fruitNeedsExit: false, status: 'playing' };
+  return { level: config.level, health: 100, x: 18, jumpY: 0, jumpVelocity: 0, ducking: false, bullets: [], fired: 0, dodged: 0, shotTimer: .9, invulnerable: 0, fruitAvailable: true, fruitTimer: 0, fruitNeedsExit: false, status: 'playing' };
 }
 
 export function stepWarfare(state, controls, elapsed, playfieldWidth = 360) {
@@ -50,6 +50,7 @@ export function stepWarfare(state, controls, elapsed, playfieldWidth = 360) {
       if (next.invulnerable <= 0) { next.health = Math.max(0, next.health - config.damage); next.invulnerable = .45; }
       return false;
     }
+    if (bullet.x <= -4) next.dodged = (next.dodged || 0) + 1;
     return bullet.x > -4;
   });
   const nearFruit = Math.abs(next.x - 51) * width / 100 < 25;

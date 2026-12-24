@@ -1,3 +1,4 @@
+import useGamePoints from '../games/useGamePoints';
 import VineGamesVerifiedBadge from '../components/VineGamesVerifiedBadge';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -30,7 +31,7 @@ function GamesLeaderboard({ token, revision }) {
   const [entries, setEntries] = useState([]);
   const [state, setState] = useState("loading");
   const [retry, setRetry] = useState(0);
-  const labels = { word: "Vine Word · wins", memory: "Memory Garden · level", runner: "Vine Runner · points", merge: "Vine Merge · points", scramble: "Word Scramble · level", warfare: "Vine Warfare · levels cleared", garden: "Garden Builder · points", slice: "Fruit Slice · points", stack: "Vine Stack · floors", hoops: "Vine Hoops · points", blocks: "Vine Blocks · points" };
+  const labels = { word: "Vine Word · wins", memory: "Memory Garden · level", runner: "Vine Runner · points", merge: "Vine Merge · points", scramble: "Word Scramble · level", warfare: "Vine Warfare · levels cleared", garden: "Garden Builder · points", slice: "Fruit Slice · journey points", stack: "Vine Stack · floors", hoops: "Vine Hoops · points", blocks: "Vine Blocks · points" };
   useEffect(() => {
     const controller = new AbortController();
     setState("loading");
@@ -41,9 +42,9 @@ function GamesLeaderboard({ token, revision }) {
     return () => controller.abort();
   }, [token, revision, retry]);
   return <section className="vine-games-leaderboard" aria-labelledby="vine-leaderboard-title" tabIndex={0}>
-    <div className="vine-leaderboard-heading"><div><span>THE VINE ARCADE</span><h2 id="vine-leaderboard-title">Leaderboard 🏆</h2><p>Each player’s highest number across Vine Games.</p></div><span className="vine-leaderboard-badge">TOP 20</span></div>
-    {state === "loading" ? <p className="vine-leaderboard-empty" role="status">Loading scores…</p> : state === "error" ? <p className="vine-leaderboard-empty" role="status">Couldn’t load scores. <button onClick={() => setRetry((value) => value + 1)}>Try again</button></p> : entries.length === 0 ? <p className="vine-leaderboard-empty">No scores yet. Be the first to play! 🌱</p> : <ol className="vine-leaderboard-list">{entries.map((entry, index) => <li key={entry.username}><span className="vine-leaderboard-rank">{index + 1}</span><Link className="vine-leaderboard-player" to={`/vine/u/${encodeURIComponent(entry.username)}`}><span className="vine-leaderboard-avatar">{entry.avatar_url ? <img src={entry.avatar_url.startsWith("http") ? entry.avatar_url : `${API}${entry.avatar_url}`} alt="" /> : (entry.display_name || entry.username).charAt(0).toUpperCase()}</span><span><span className="vine-games-player-name"><strong>{entry.display_name}</strong><VineGamesVerifiedBadge player={entry} /></span><small>@{entry.username}</small></span></Link><span className="vine-leaderboard-score"><strong>{entry.score}</strong><small>{labels[entry.game] || "score"}</small></span></li>)}</ol>}
-    <p className="vine-leaderboard-note">Games use different units: points, wins, and levels aren’t equivalent. Visible public accounts only. Scores are player-reported and not yet verified.</p>
+    <div className="vine-leaderboard-heading"><div><span>THE VINE ARCADE</span><h2 id="vine-leaderboard-title">Leaderboard 🏆</h2><p>Lifetime points earned across all Vine Games.</p></div><span className="vine-leaderboard-badge">TOP 20</span></div>
+    {state === "loading" ? <p className="vine-leaderboard-empty" role="status">Loading scores…</p> : state === "error" ? <p className="vine-leaderboard-empty" role="status">Couldn’t load scores. <button onClick={() => setRetry((value) => value + 1)}>Try again</button></p> : entries.length === 0 ? <p className="vine-leaderboard-empty">No scores yet. Be the first to play! 🌱</p> : <ol className="vine-leaderboard-list">{entries.map((entry, index) => <li key={entry.username}><span className="vine-leaderboard-rank">{index + 1}</span><Link className="vine-leaderboard-player" to={`/vine/u/${encodeURIComponent(entry.username)}`}><span className="vine-leaderboard-avatar">{entry.avatar_url ? <img src={entry.avatar_url.startsWith("http") ? entry.avatar_url : `${API}${entry.avatar_url}`} alt="" /> : (entry.display_name || entry.username).charAt(0).toUpperCase()}</span><span><span className="vine-games-player-name"><strong>{entry.display_name}</strong><VineGamesVerifiedBadge player={entry} /></span><small>@{entry.username}</small></span></Link><span className="vine-leaderboard-score"><strong>{entry.score}</strong><small>{entry.game === "all" ? "Total arcade points" : labels[entry.game] || "score"}</small></span></li>)}</ol>}
+    <p className="vine-leaderboard-note">Points from every game add to your total. Visible public accounts only. Scores are player-reported and not yet verified.</p>
   </section>;
 }
 
@@ -74,6 +75,8 @@ export default function VineGames() {
   useEffect(() => { const sounds = runnerSounds.current; return () => sounds.close(); }, []);
   const token = localStorage.getItem("vine_token");
   const username = player.username || "";
+  const points = useGamePoints({ token, username, progress, onSaved: () => setLeaderboardRevision((value) => value + 1) });
+
   useEffect(() => {
     if (!username || !token) return undefined;
     const controller = new AbortController();
@@ -97,7 +100,7 @@ export default function VineGames() {
     setPendingSave(data);
     setSaving(true);
     try {
-      const response = await fetch(`${API}/api/vine/games/progress`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const response = await fetch(`${API}/api/vine/games/progress`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ ...data, points_tracked: true }) });
       if (!response.ok) throw new Error();
       setPendingSave(null); setNotice(""); await load(); setLeaderboardRevision((value) => value + 1);
     } catch { setNotice("Could not save your progress. Check your connection and try again."); }
@@ -116,6 +119,11 @@ export default function VineGames() {
   const submitWord = (event) => {
     event.preventDefault(); const guess = input.toUpperCase();
     if (!/^[A-Z]{5}$/.test(guess) || wordFinished || saving || pendingSave) return;
+    markGuess(guess, answer).forEach((mark, index) => {
+      if (mark === 'correct' && !guesses.some((previous) => previous[index] === answer[index])) {
+        points.add('word', 1, `word:${day}:${index}`);
+      }
+    });
     const next = [...guesses, guess]; setProgress((current) => ({ ...current, word_day: day, word_guesses: next })); setInput("");
     save({ game: "word", day, guesses: next, won: guess === answer });
   };
@@ -125,7 +133,7 @@ export default function VineGames() {
     if (flipped.length !== 2) return undefined;
     const [first, second] = flipped.map((id) => deck.find((card) => card.id === id));
     const timeout = window.setTimeout(() => {
-      if (first?.icon === second?.icon) { const next = [...matched, ...flipped]; setMatched(next); if (next.length === deck.length) save({ game: "memory", level: Math.min(1000, memoryLevel + 1) }); }
+      if (first?.icon === second?.icon) { points.add('memory', 1); const next = [...matched, ...flipped]; setMatched(next); if (next.length === deck.length) save({ game: "memory", level: Math.min(1000, memoryLevel + 1) }); }
       setFlipped([]);
     }, 650);
     return () => window.clearTimeout(timeout);
@@ -152,7 +160,7 @@ export default function VineGames() {
       const previous = runnerRef.current; let obstacle = previous.obstacle - (2.1 + Math.min(previous.score / 250, 2));
       const jumping = Math.max(0, previous.jumping - 1); let score = previous.score;
       const over = obstacle < 14 && obstacle > 5 && jumping < 4;
-      if (obstacle < -5) { obstacle = 100; score += 10; if (score > 0 && score % 100 === 0) runnerSounds.current.play('milestone'); }
+      if (obstacle < -5) { obstacle = 100; score += 10; points.add('runner', 10); if (score > 0 && score % 100 === 0) runnerSounds.current.play('milestone'); }
       const next = { score, obstacle, jumping, over }; runnerRef.current = next; setRunner(next);
       if (over) { runnerSounds.current.play('crash'); setRunning(false); save({ game: "runner", score }); }
     }, 45);
@@ -182,6 +190,9 @@ export default function VineGames() {
         <p>Solo games and friendly challenges, all in one corner of Vine.</p>
         <details className="vine-games-level-info"><summary>How do stars work?</summary><p>Earn 2 progress points per Vine Word win; 1 per completed Memory Garden, Word Scramble, or Vine Warfare level; 1 per 10 Garden Builder points; and 1 for every 100 points in your Runner and Merge best scores. Stars unlock at 5, 15, 35, 65, and 100 progress points.</p></details>
       </div>
+      <p className="vine-leaderboard-note">Every game contributes to your lifetime arcade points. Scoring actions count during play, including unfinished rounds. Multiplayer adds the scores you earn on your turns.</p>
+      <details className="vine-games-level-help"><summary>How leaderboard points work</summary><p>Fruit Slice, Runner, Merge, Hoops, and Blocks add the points you earn during play. Memory Garden adds one point per matched pair. Vine Word adds one point per newly found correct letter position each day. Word Scramble adds one point per letter in a solved word. Warfare adds one point per dodged bullet. Garden Builder adds one point for planting, watering, or growing, and ten for harvesting. Multiplayer adds your match scores. Existing saved progress gives you a starting balance.</p></details>
+      {points.status && <p className="vine-leaderboard-note" role="status">{points.status}</p>}
       {(notice || recentPlayError) && <div className="vine-games-notice" role="status">{notice && <div>{notice} <button disabled={saving} onClick={() => pendingSave ? save(pendingSave) : load().then(() => setNotice("")).catch((error) => setNotice(error.message))}>Retry</button></div>}{recentPlayError && <div>Couldn’t add that play to Recent players. Your game can still be played and its progress saved.</div>}</div>}
       <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} onClick={() => { setRunning(false); setGame(''); setRecentMultiplayerGame(null); setTab('multiplayer'); }}>Multiplayer</button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button></div>
       {tab === 'recent' ? <VineRecentPlayers token={token} onOpenGame={openRecentGame} /> : tab === 'multiplayer' ? <VineMultiplayer token={token} initialGame={recentMultiplayerGame || 'archery'} openLobby={Boolean(recentMultiplayerGame)} /> : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-grid">
@@ -201,14 +212,14 @@ export default function VineGames() {
         {game === "word" && <><h2>Vine Word 🔤</h2><p>Guess the daily five-letter word in six tries. A new word arrives at midnight UTC.</p><div className="vine-word-board" aria-label="Your guesses">{Array.from({ length: 6 }, (_, row) => { const guess = guesses[row] || ""; const marks = guess ? markGuess(guess, answer) : []; return <div className="vine-word-row" key={row}>{Array.from({ length: 5 }, (_, col) => <span className={`vine-word-tile ${marks[col] || ""}`} key={col}>{guess[col] || ""}</span>)}</div>; })}</div><div className="vine-word-key"><span>🟩 right place</span><span>🟨 in word</span><span>⬜ not in word</span></div>{wordFinished ? <p className="vine-game-result">{won ? "Lovely! You found today’s word 🌱" : `Today’s word was ${answer}. Try again tomorrow!`}</p> : <form className="vine-word-form" onSubmit={submitWord}><label htmlFor="vine-word-input">Your guess</label><div><input id="vine-word-input" value={input} onChange={(e) => setInput(e.target.value.replace(/[^a-z]/gi, "").toUpperCase().slice(0, 5))} maxLength={5} autoComplete="off" placeholder="ABCDE" /><button disabled={input.length !== 5 || saving || Boolean(pendingSave)}>Guess</button></div></form>}</>}
         {game === "memory" && <><h2>Memory Garden 🌼</h2><p>Level {memoryLevel} · Tap two cards to find each pair.</p><div className="vine-memory-grid">{deck.map((card) => { const open = flipped.includes(card.id) || matched.includes(card.id); return <button key={card.id} className={open ? "open" : ""} onClick={() => flip(card)} aria-label={open ? card.icon : "Hidden card"} disabled={matched.includes(card.id)}>{open ? card.icon : "✿"}</button>; })}</div>{matched.length === deck.length && deck.length > 0 && <div className="vine-game-result">Garden grown! 🌱 <button disabled={saving || Boolean(pendingSave)} onClick={() => startMemory(Math.min(1000, memoryLevel + 1))}>Next level →</button></div>}<button className="vine-games-subtle" disabled={saving || Boolean(pendingSave)} onClick={() => startMemory(memoryLevel)}>Restart level</button></>}
         {game === "runner" && <><div className="vine-runner-heading"><h2>Vine Runner 🏃</h2><button type="button" className="vine-runner-sound" onClick={toggleRunnerSound} aria-pressed={runnerSoundOn} aria-label={runnerSoundOn ? "Mute Runner sounds" : "Turn on Runner sounds"}>{runnerSoundOn ? "🔊 Sound on" : "🔇 Muted"}</button></div><p>Tap the garden or press Space to jump. Every obstacle is worth 10 points.</p><div className="vine-runner-score">{runner.score} <small>POINTS · BEST {Math.max(progress.runner_best, runner.score)}</small></div><button className="vine-runner-track" onClick={jump} aria-label="Jump"><span className="vine-runner-sky">☀️　☁️　🌿</span><span className="vine-runner-player" style={{ bottom: `${20 + (runner.jumping ? Math.sin((16 - runner.jumping) / 16 * Math.PI) * 75 : 0)}px` }}>🏃</span><span className="vine-runner-obstacle" style={{ left: `${runner.obstacle}%` }}>🪵</span><span className="vine-runner-ground" /></button>{runner.over ? <div className="vine-game-result">Nice run! You scored {runner.score}. <button disabled={saving || Boolean(pendingSave)} onClick={startRunner}>Play again</button></div> : <p className="vine-runner-hint">Tap anywhere in the garden to jump</p>}</>}
-        {game === "merge" && <VineMerge progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "scramble" && <WordScramble progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "warfare" && <VineWarfare progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "garden" && <GardenBuilder progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "slice" && <FruitSlice progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} />}
-        {game === "stack" && <VineStack progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "hoops" && <VineHoops progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "blocks" && <VineBlocks progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "merge" && <VineMerge points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "scramble" && <WordScramble points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "warfare" && <VineWarfare points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "garden" && <GardenBuilder points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} />}
+        {game === "stack" && <VineStack points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "hoops" && <VineHoops points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+        {game === "blocks" && <VineBlocks points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
       </section>}
       {tab === 'solo' && !game && progress && <GamesLeaderboard token={token} revision={leaderboardRevision} />}
     </div>

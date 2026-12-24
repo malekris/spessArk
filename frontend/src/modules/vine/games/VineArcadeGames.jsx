@@ -50,6 +50,42 @@ export function VineStack({ progress, save, saving, pendingSave, points }) {
 
 const FRUITS = ['🍉', '🍊', '🍓', '🍍', '🍎'];
 export function FruitSlice({ progress, save, saving, pendingSave, username, points }) {
+  const screenRef = useRef(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const mobileQuery = '(max-width: 768px), (max-height: 500px) and (pointer: coarse)';
+  const exitFullscreen = () => {
+    setFullscreen(false);
+    if (document.fullscreenElement === screenRef.current) void document.exitFullscreen().catch(() => {});
+  };
+  const toggleFullscreen = () => {
+    if (fullscreen) { exitFullscreen(); return; }
+    if (!window.matchMedia(mobileQuery).matches) return;
+    setFullscreen(true);
+    // The fixed layout also fills the viewport when native fullscreen is unavailable.
+    if (screenRef.current?.requestFullscreen) void screenRef.current.requestFullscreen().catch(() => {});
+  };
+  useEffect(() => {
+    const screen = screenRef.current;
+    const query = window.matchMedia(mobileQuery);
+    const onResize = () => { if (!query.matches) exitFullscreen(); };
+    const onFullscreen = () => { if (document.fullscreenElement !== screen) setFullscreen(false); };
+    const onKey = (event) => { if (event.key === 'Escape') exitFullscreen(); };
+    query.addEventListener('change', onResize);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      query.removeEventListener('change', onResize);
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      document.removeEventListener('keydown', onKey);
+      if (document.fullscreenElement === screen) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = overflow; };
+  }, [fullscreen]);
   const journey = { total: points.totalFor('slice'), status: points.status, add: (amount) => points.add('slice', amount), flush: points.flush };
   const [soundOn, setSoundOn] = useState(() => {
     try { return localStorage.getItem('vine_fruit_slice_muted') !== 'true'; } catch { return true; }
@@ -197,7 +233,8 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
   const dismissAnnouncement = () => { try { localStorage.setItem(announcementKey, 'seen'); } catch { /* Dismiss for this visit. */ } setShowAnnouncement(false); };
   const complete = checkpoint.level > MAX_SLICE_LEVEL;
   const levelTotal = journey.total;
-  return <div className="arcade-game"><div className="slice-heading"><h2>Fruit Slice 🍉</h2><button type="button" aria-label="Fruit Slice sound" aria-pressed={soundOn} onClick={toggleSound}>{soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button></div>
+  return <div ref={screenRef} className={`arcade-game slice-game${fullscreen ? ' slice-fullscreen' : ''}`}><div className="slice-heading"><h2>Fruit Slice 🍉</h2>
+    {(phase === 'playing' || fullscreen) && <button type="button" className="slice-fullscreen-toggle" aria-pressed={fullscreen} onClick={toggleFullscreen}>{fullscreen ? '↙ Exit fullscreen' : '⛶ Fullscreen'}</button>}<button type="button" aria-label="Fruit Slice sound" aria-pressed={soundOn} onClick={toggleSound}>{soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button></div>
     {showAnnouncement && <div className="slice-whats-new" role="region" aria-label="New in Fruit Slice"><div><strong>New power-ups! ✨</strong><p>Build a streak to find the mystery fruit—it slices every regular fruit on screen. At level 10 and every five levels after, slice 10 fruit to reveal the Time Machine fruit. Slice it to freeze the board for six seconds!</p></div><button type="button" onClick={dismissAnnouncement} aria-label="Dismiss Fruit Slice update">✕</button></div>}
     <p className="arcade-hint" role="status">{journey.total.toLocaleString()} journey points · {journey.status || 'Every fruit counts'}</p>
     <p>Swipe or tap fruit for points. Every fifth fruit is worth 20; avoid the bombs!</p>

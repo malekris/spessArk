@@ -1819,12 +1819,15 @@ body:has(.vine-feed-container) {
     0 18px 28px rgba(5, 46, 22, 0.08);
 }
 
-.vine-desktop-games-shortcut { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px; margin: 0 0 12px; border: 1px solid #a5dfba; border-radius: 16px; background: linear-gradient(120deg, #e7fbef, #cef3dc); color: #064e3b; text-align: left; cursor: pointer; }
-.vine-desktop-games-shortcut > span:first-child { font-size: 1.4rem; }
-.vine-desktop-games-shortcut > span:nth-child(2) { flex: 1; display: grid; gap: 3px; }
-.vine-desktop-games-shortcut strong { font-size: .88rem; }
-.vine-desktop-games-shortcut small { color: #466e5a; font-size: .7rem; }
-.vine-desktop-games-shortcut:hover { background: #f1fff5; }
+.vine-desktop-games-shortcut { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px; margin: 0 0 12px; border: 1px solid #7abf55; border-radius: 16px; background: linear-gradient(120deg, #065f46, #0a3d30); color: #f0ffdf; box-shadow: 0 5px 16px #064e3b26, inset 0 1px 0 #ffffff18; text-align: left; cursor: pointer; }
+.vine-desktop-games-shortcut > span:first-child { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; background: #bef264; font-size: 1.5rem; box-shadow: inset 0 1px 0 #edffc9; }
+.vine-desktop-games-shortcut > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.vine-desktop-games-shortcut > span:last-child { flex: none; color: #d4fc8b; font-size: 1.2rem; font-weight: 900; }
+.vine-desktop-games-shortcut strong { color: #f2ffe5; font-size: .97rem; font-weight: 900; }
+.vine-desktop-games-shortcut small { color: #c2e4cf; font-size: .7rem; line-height: 1.4; }
+.vine-desktop-games-shortcut:hover { background: linear-gradient(120deg, #087653, #07523c); border-color: #bef264; }
+.vine-desktop-games-shortcut:focus-visible, .vine-mobile-header-actions > .vine-mobile-games:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
+
 
 .vine-desktop-dm-kicker {
   color: #047857;
@@ -8196,7 +8199,9 @@ body:has(.vine-news-feed) {
   .vine-nav-top .nav-right, .vine-nav-top .vine-dm-bar { display: none; }
   .vine-mobile-header-actions { display: flex; align-items: center; gap: 8px; }
   .vine-mobile-header-actions > button, .vine-mobile-menu summary { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(187,247,208,.25); border-radius: 12px; background: rgba(255,255,255,.1); color: #fff; font-size: 1.1rem; cursor: pointer; list-style: none; }
-  .vine-mobile-header-actions > .vine-mobile-games { width: auto; padding: 0 9px; white-space: nowrap; font-size: .72rem; font-weight: 800; color: #dcfce7; }
+  .vine-mobile-header-actions > .vine-mobile-games { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 5px; width: auto; padding: 0 10px; border-color: #d6ff94; background: linear-gradient(135deg, #d8ff98, #a8e447); box-shadow: 0 2px 9px #00000026, inset 0 1px 0 #f0ffd9; white-space: nowrap; font-size: .76rem; font-weight: 900; color: #153b21; }
+  .vine-mobile-games > span:first-child { font-size: 1.1rem; line-height: 1; }
+  .vine-mobile-header-actions > .vine-mobile-games:hover { background: #dcffa5; }
   .vine-mobile-menu summary::-webkit-details-marker { display: none; }
   .vine-mobile-message-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 2px 4px; border-radius: 999px; background: #ef4444; color: white; font-size: .6rem; }
   .vine-mobile-menu-panel { position: absolute; top: calc(100% + 4px); right: 10px; z-index: 1; display: grid; min-width: 190px; padding: 6px; border: 1px solid #cce7d5; border-radius: 14px; background: #fff; box-shadow: 0 12px 28px rgba(2,44,34,.24); }
@@ -8232,4 +8237,9 @@ body:has(.vine-news-feed) {
   .theme-dark .vine-mobile-compose-launch, .theme-dark .vine-mobile-bottom-nav { background: #102a20; border-color: #315849; color: #e0f8e8; }
   .theme-dark .vine-mobile-bottom-nav button { color: #d1fae5; }
   .theme-dark .vine-mobile-compose-close, .theme-dark .vine-mobile-birthdays-toggle { background: #173e2e; color: #d1fae5; border-color: #47715a; }
+}
+
+@media (max-width: 380px) {
+  .vine-mobile-games .vine-games-brand-prefix { display: none; }
+  .vine-mobile-header-actions > .vine-mobile-games { padding-inline: 8px; gap: 4px; }
 }

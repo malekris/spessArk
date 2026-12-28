@@ -2391,7 +2391,7 @@ export default function VineFeed() {
 
         <div className="vine-mobile-header-actions">
           <button type="button" onClick={() => navigate("/vine/dms")} aria-label={`Messages${unreadDMs ? `, ${unreadDMs} unread` : ""}`}>💬{unreadDMs > 0 && <span className="vine-mobile-message-badge">{formatBadgeCount(unreadDMs)}</span>}</button>
-          <button type="button" className="vine-mobile-games" onClick={() => navigate("/vine/games")}>Vine Games</button>
+          <button type="button" className="vine-mobile-games" onClick={() => navigate("/vine/games")} aria-label="Play Vine Games"><span aria-hidden="true">🎮</span><span><span className="vine-games-brand-prefix">Vine </span>Games</span></button>
           <details className="vine-mobile-menu">
             <summary aria-label="More options">☰</summary>
             <div className="vine-mobile-menu-panel">

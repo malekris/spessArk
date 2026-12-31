@@ -278,10 +278,10 @@ export default function createVineDelightRouter({
     const rewards = Array.from({ length: reachedMilestones }, (_, index) => {
       const milestone = (index + 1) * 10000;
       const tier = crateTiers[Math.min(index, crateTiers.length - 1)];
-      return { milestone, tier, opened: opened.has(milestone) };
-    });
+      return opened.has(milestone) ? null : { milestone, tier };
+    }).filter(Boolean);
     const rewardCash = Number(rewardCashRows[0]?.cash_earned || 0);
-    return { score, balance: Math.max(0, vineCashForScore(score) + rewardCash - Number(item.spent || 0)), rewardCash, symbol: 'VC$', cosmetics, rewards: { crates: rewards, unopenedCount: rewards.filter((crate) => !crate.opened).length }, zombix: { remaining: Number(potions[0]?.remaining || 0) },
+    return { score, balance: Math.max(0, vineCashForScore(score) + rewardCash - Number(item.spent || 0)), rewardCash, symbol: 'VC$', cosmetics, rewards: { crates: rewards, unopenedCount: rewards.length, openedCount: opened.size, nextMilestone: (reachedMilestones + 1) * 10000 }, zombix: { remaining: Number(potions[0]?.remaining || 0) },
       superKnife: { owned: remaining > 0, remaining, equipped: remaining > 0 && Number(knife.equipped) === 1 } };
   };
 

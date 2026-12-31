@@ -413,12 +413,12 @@ export default function VineGames() {
         <div className="vine-rewards-summary"><strong>{wallet?.rewards?.unopenedCount || 0}</strong><span>unopened crates</span><small>Every 10,000 lifetime points unlocks a crate with VC$ 10,000 plus game items. Cash goes straight into your Vine Cash balance.</small></div>
         {walletError ? <p role="status">Couldn’t load your rewards. <button type="button" onClick={() => setWalletRetry((value) => value + 1)}>Retry</button></p> : !wallet ? <p role="status">Loading Vine Rewards…</p> : wallet.rewards?.crates?.length ? <div className="vine-rewards-grid">{wallet.rewards.crates.map((crate) => {
           const reward = crate.milestone === 10000 ? 'VC$ 10,000 + Zombix · 2 revives' : crate.milestone === 20000 ? 'VC$ 10,000 + Super Knife · 3 boosted rounds' : 'VC$ 10,000 + Zombix · 2 revives + Super Knife · 3 boosted rounds';
-          return <article className={`vine-reward-crate tier-${crate.tier.toLowerCase()} ${crate.opened ? 'is-opened' : 'is-unopened'}`} key={crate.milestone}>
-            <div className="vine-reward-crate-art" aria-hidden="true">{crate.opened ? '📦' : '🎁'}</div>
-            <div className="vine-reward-crate-copy"><small>{crate.tier.toUpperCase()} CRATE</small><h3>{crate.milestone.toLocaleString()} points</h3><p>{crate.opened ? `Claimed: ${reward}` : `Contains: ${reward}`}</p></div>
-            {crate.opened ? <span className="vine-reward-opened">✓ Opened</span> : <button type="button" className="vine-shop-buy" disabled={Boolean(rewardBusy)} onClick={() => openRewardCrate(crate.milestone)}>{rewardBusy === crate.milestone ? 'Opening…' : 'Open crate'}</button>}
+          return <article className={`vine-reward-crate tier-${crate.tier.toLowerCase()} is-unopened`} key={crate.milestone}>
+            <div className="vine-reward-crate-art" aria-hidden="true">🎁</div>
+            <div className="vine-reward-crate-copy"><small>{crate.tier.toUpperCase()} CRATE</small><h3>{crate.milestone.toLocaleString()} points</h3><p>Contains: {reward}</p></div>
+            <button type="button" className="vine-shop-buy" disabled={Boolean(rewardBusy)} onClick={() => openRewardCrate(crate.milestone)}>{rewardBusy === crate.milestone ? 'Opening…' : 'Open crate'}</button>
           </article>;
-        })}</div> : <p className="vine-rewards-empty">Your first crate unlocks at 10,000 lifetime arcade points. Keep playing to earn it. 🌱</p>}
+        })}</div> : <p className="vine-rewards-empty">{wallet.score < 10000 ? `Your first crate unlocks at 10,000 lifetime points. ${Math.max(0, 10000 - wallet.score).toLocaleString()} points to go. 🌱` : `All crates opened. Your next crate unlocks at ${wallet.rewards?.nextMilestone?.toLocaleString() || 'the next'} lifetime points. Keep playing! 🌱`}</p>}
         {rewardsMessage && <p className="vine-rewards-message" role="status">{rewardsMessage}</p>}
       </section>}
       {tab === 'solo' && !game && progress && <GamesLeaderboard token={token} revision={leaderboardRevision} />}

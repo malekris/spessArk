@@ -1,28 +1,45 @@
 .vine-games-page { min-height: 100vh; background: radial-gradient(circle at 85% 5%, #206b48, transparent 35%), linear-gradient(145deg, #031e15, #064e3b); color: #f0fdf4; padding: 24px 18px 60px; }
 .vine-games-header { max-width: 1050px; margin: 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; color: #a7f3d0; font-size: .76rem; font-weight: 900; letter-spacing: .13em; }
 .vine-games-header a { color: #e5fff0; letter-spacing: 0; text-decoration: none; padding: 10px 14px; border: 1px solid #ffffff40; border-radius: 999px; }
+.vine-inventory-card { width: 380px; max-width: min(100%, 1050px); margin: 12px max(0px, calc((100vw - 1050px) / 2)) 0 auto; padding: 14px; border: 1px solid #8de9cb4d; border-radius: 20px; background: radial-gradient(ellipse at top right, #4cb68b24, transparent 62%), #082d25; box-shadow: 0 12px 28px #001b1830; }
+.vine-inventory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.vine-inventory-heading small { color: #bef264; font-size: .55rem; font-weight: 900; letter-spacing: .13em; }
+.vine-inventory-heading h2 { margin: 2px 0 0; color: #effff4; font-size: 1.05rem; }
+.vine-inventory-heading button { min-height: 34px; padding: 6px 10px; border: 1px solid #9be6bc66; border-radius: 10px; background: #ffffff0d; color: #d6ffe4; font: inherit; font-size: .68rem; font-weight: 800; cursor: pointer; }
+.vine-inventory-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vine-inventory-stat { display: flex; align-items: flex-start; gap: 7px; min-width: 0; padding: 9px 7px; border: 1px solid #ffffff15; border-radius: 12px; background: #ffffff08; }
+.vine-inventory-stat > span { font-size: 1rem; }
+.vine-inventory-stat > div { display: grid; min-width: 0; }
+.vine-inventory-stat strong { color: #e9ffd5; font-size: .88rem; line-height: 1.1; }
+.vine-inventory-stat small { overflow: hidden; color: #d8f7e4; font-size: .57rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.vine-inventory-stat em { overflow: hidden; margin-top: 3px; color: #9fcab0; font-size: .52rem; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.vine-inventory-loading { margin: 0; color: #bce3cc; font-size: .7rem; }
 .vine-games-wrap { max-width: 1050px; margin: 0 auto; }
 .vine-games-intro { padding: 60px 0 30px; }
 .vine-games-intro > span { color: #bef264; font-weight: 900; font-size: .75rem; letter-spacing: .16em; }
 .vine-games-intro h1 { margin: 10px 0 20px; font-size: clamp(2.55rem, 6.5vw, 4.6rem); letter-spacing: -.055em; line-height: 1.04; }
 .vine-games-intro p, .vine-game-panel > p { color: #c7e9d7; line-height: 1.6; }
-.vine-games-player { width: min(270px, 65%); min-width: 0; padding: 11px 14px; border: 1px solid rgba(187,247,208,.25); border-radius: 20px; background: linear-gradient(120deg, rgba(255,255,255,.11), rgba(110,231,183,.06)); box-shadow: 0 12px 28px rgba(0,20,12,.16), inset 0 1px rgba(255,255,255,.08); letter-spacing: normal; }
-.vine-games-player-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.vine-games-player-avatar { width: 54px; height: 54px; flex: 0 0 54px; display: grid; place-items: center; overflow: hidden; border: 2px solid #bef264; border-radius: 50%; background: #b8edce; color: #064e3b; font-size: 1.4rem; font-weight: 900; }
+.vine-games-player { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 16px; width: 380px; max-width: 100%; min-width: 0; padding: 18px; border: 1px solid #8fdfb84d; border-radius: 24px; background: radial-gradient(ellipse at top left, #3b886b55, transparent 75%), #092f27; box-shadow: 0 16px 36px #001b1840, inset 0 1px #ffffff12; letter-spacing: normal; }
+.vine-games-player-identity { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; padding-bottom: 14px; border-bottom: 1px solid #c0f5db20; }
+.vine-games-player-avatar { width: 54px; height: 54px; flex: 0 0 54px; display: grid; place-items: center; overflow: hidden; border: 2px solid #b6f5d4; box-shadow: 0 0 0 4px #9ae6bd12; border-radius: 18px; background: #b8edce; color: #064e3b; font-size: 1.4rem; font-weight: 900; }
 .vine-games-player-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.vine-games-player.frame-frame-neon .vine-games-player-avatar { border-color: #6df7d5; box-shadow: 0 0 0 3px #58e7c455, 0 0 20px #42f5ce99; }
+.vine-games-player.frame-frame-chrome .vine-games-player-avatar { border-color: #e5f3ff; box-shadow: 0 0 0 3px #c7d9ed44, 0 0 18px #b8d9ff99; }
 .vine-games-player-copy { min-width: 0; display: grid; gap: 2px; }
 .vine-games-player-copy small { color: #bef264; font-size: .6rem; font-weight: 900; letter-spacing: .13em; }
 .vine-games-player-copy strong, .vine-games-player-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vine-games-player-copy strong { color: #f0fdf4; font-size: 1rem; }
+.vine-games-player-copy strong.name-name-glow { color: #d4ff79; text-shadow: 0 0 12px #b8ff5d99; }
+.vine-games-player-copy strong.name-name-prism { color: #e7d1ff; background: linear-gradient(90deg, #8fffe1, #e4b6ff, #ffb9d5); background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 7px #c77dff66); }
 .vine-games-player-copy > span { color: #bce3cc; font-size: .75rem; }
-.vine-games-player-level { margin-top: 9px; }
+.vine-games-player-level { min-width: 0; }
 .vine-games-star-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.vine-games-star-line > span { display: inline-flex; gap: 2px; font-size: 1rem; line-height: 1; }
+.vine-games-star-line > span { display: inline-flex; gap: 2px; font-size: .88rem; line-height: 1; }
 .vine-games-star-line .earned { color: #fcd34d; }.vine-games-star-line .unearned { color: #638b73; }
-.vine-games-star-line strong { color: #eaffd9; white-space: nowrap; font-size: .69rem; }
-.vine-games-level-bar { overflow: hidden; height: 5px; margin: 6px 0 4px; border-radius: 99px; background: #ffffff24; }
+.vine-games-star-line strong { color: #eaffd9; white-space: nowrap; font-size: .65rem; }
+.vine-games-level-bar { overflow: hidden; height: 6px; margin: 10px 0 7px; border-radius: 99px; background: #ffffff24; }
 .vine-games-level-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #86efac, #bef264); }
-.vine-games-player-level > small, .vine-games-player-loading { display: block; color: #c3e4cf; font-size: .65rem; font-weight: 700; }
+.vine-games-player-level > small, .vine-games-player-loading { display: block; color: #b7d8c8; font-size: .65rem; font-weight: 600; line-height: 1.5; }
 .vine-games-level-info { max-width: 570px; color: #c7e9d7; font-size: .8rem; line-height: 1.55; }
 .vine-games-level-info summary { width: fit-content; color: #d9f99d; cursor: pointer; font-weight: 800; }
 .vine-games-level-info p { margin: 8px 0 0; }
@@ -85,7 +102,9 @@
 @media (max-width: 700px) {
   .vine-games-intro { padding: 38px 0 24px; }
   .vine-games-intro h1 { font-size: clamp(2.25rem, 10vw, 3.2rem); margin-bottom: 17px; }
-  .vine-games-player { width: min(220px, 65%); padding: 9px 11px; }
+  .vine-games-header { flex-wrap: wrap; gap: 16px; }
+  .vine-games-player { width: 100%; padding: 16px; gap: 14px; }
+  .vine-inventory-card { width: 100%; margin: 12px auto 0; }
   .vine-games-player-avatar { width: 46px; height: 46px; flex-basis: 46px; }
   .vine-games-grid { grid-template-columns: 1fr; gap: 10px; }
   .vine-game-card { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 12px; row-gap: 3px; align-items: center; min-height: 0; padding: 14px; border-radius: 18px; }
@@ -132,3 +151,126 @@
   .vine-games-home .vine-leaderboard-score small { max-width: 78px; }
 }
 @media (prefers-reduced-motion: reduce) { .vine-games-home .vine-game-card { transition: none; } }
+
+/* Violet gives the wallet its own identity against the emerald arcade. */
+.vine-games-cash { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; min-height: 76px; padding: 11px 10px; border: 1px solid #eadbff; border-radius: 16px; background: linear-gradient(120deg, #e6ccff, #c6b4ff); box-shadow: 0 5px 18px #a77bff26, inset 0 1px #ffffff80; color: #341556; font: inherit; text-align: left; cursor: pointer; transition: box-shadow .18s ease, border-color .18s ease; }
+.vine-games-cash-icon { display: grid; place-items: center; flex: none; width: 28px; height: 32px; border-radius: 10px; border: 1px solid #7347a333; background: #ffffff66; color: #542884; font-size: 9px; font-weight: 900; }
+.vine-games-cash > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.vine-games-cash small { color: #583579; font-size: .6rem; font-weight: 800; letter-spacing: .04em; }
+.vine-games-cash strong { color: #30104f; font-size: 1.05rem; line-height: 1.2; font-weight: 900; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.vine-games-cash > span:last-child { align-self: flex-start; font-size: .8rem; }
+.vine-games-cash:hover { border-color: #ffffff; box-shadow: 0 5px 22px #ba91ff4d; }
+.vine-games-cash:focus-visible { outline: 3px solid #f4d5ff; outline-offset: 4px; }
+@media (max-width: 380px) {
+  .vine-games-player { grid-template-columns: minmax(0, 1fr); }
+  .vine-games-cash { min-height: 64px; padding: 10px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .vine-games-cash { transition: none; } }
+.vine-games-shop { max-width: 740px; margin: 0 auto; padding: clamp(18px, 4vw, 30px); border: 1px solid #a8dba13d; border-radius: 24px; background: #0b3329; color: #ebffe2; }
+.vine-shop-heading { display: flex; align-items: center; gap: 14px; }
+.vine-shop-icon { font-size: 2rem; }
+.vine-shop-heading h2 { margin: 0; font-size: 1.7rem; }
+.vine-shop-heading p { margin: 5px 0 0; color: #b7d3c1; font-size: .9rem; }
+.vine-shop-balance { display: grid; gap: 10px; margin-top: 24px; padding: 22px; border: 1px solid #bce88859; border-radius: 18px; background: radial-gradient(ellipse at top right, #b6ef6a19, transparent 70%), #164c38; }
+.vine-shop-balance > span { color: #d2e9b9; font-size: .8rem; }
+.vine-shop-balance strong { color: #dcffac; font-size: clamp(1.8rem, 6vw, 2.6rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.vine-shop-balance small, .vine-games-shop > p { color: #b6d1bf; font-size: .8rem; line-height: 1.5; }
+.vine-shop-coming { padding: 32px 10px 10px; text-align: center; }
+.vine-shop-coming > span { font-size: 2rem; }
+.vine-shop-coming h3 { margin: 12px 0 8px; font-size: 1.1rem; }
+.vine-shop-coming p { margin: 0 auto; max-width: 330px; color: #b7d3c1; font-size: .9rem; line-height: 1.6; }
+.vine-games-shop button { min-height: 40px; border: 1px solid #a4e5be70; border-radius: 10px; background: #164c38; color: #eaffdc; padding: 6px 12px; font: inherit; cursor: pointer; }
+@media (max-width: 480px) {
+  .vine-games-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 18px; }
+  .vine-games-tabs button { border-radius: 12px; }
+}
+
+.vine-shop-item { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 16px; margin-top: 24px; padding: 20px; border: 1px solid #c6a5ff66; border-radius: 20px; background: linear-gradient(140deg, #292144, #16372f); }
+.vine-shop-item-art { position: relative; display: grid; place-items: center; align-self: start; min-height: 100px; border: 1px solid #e9d5ff44; border-radius: 18px; background: radial-gradient(circle, #a78bfa55, #352a54); font-size: 3rem; }
+.vine-shop-item-art span { position: absolute; right: -5px; bottom: -5px; padding: 4px 8px; border-radius: 8px; background: #dfc2ff; color: #32164d; font-size: .8rem; font-weight: 900; }
+.vine-shop-item-copy small { color: #d9c5f6; font-size: .6rem; font-weight: 800; letter-spacing: .08em; }
+.vine-shop-item h3 { margin: 6px 0; color: #fff; font-size: 1.4rem; }
+.vine-shop-item p { margin: 0 0 12px; color: #d1dacf; font-size: .85rem; line-height: 1.6; }
+.vine-shop-item-price { color: #e3c5ff; font-size: 1.15rem; }
+.vine-games-shop .vine-shop-buy { grid-column: 1 / -1; min-height: 46px; border-color: #e3c5ff; background: #dfc2ff; color: #32164d; font-weight: 900; }
+.vine-games-shop .vine-shop-buy:disabled { opacity: .55; cursor: default; }
+.vine-games-shop .vine-shop-buy:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.vine-shop-item-shortfall { grid-column: 1 / -1; text-align: center; color: #d3bddc; }
+@media (max-width: 480px) { .vine-shop-item { padding: 15px; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; }.vine-shop-item-art { min-height: 80px; font-size: 2.4rem; } }
+
+.vine-shop-zombix { border-color: #6ef3bb88; background: radial-gradient(ellipse at top left, #27636d77, transparent 70%), linear-gradient(140deg, #132f48, #143b32); }
+.vine-shop-zombix .vine-shop-item-art { border-color: #85ffe477; background: radial-gradient(circle, #64ffd54d, #174445); text-shadow: 0 0 24px #64ffd5aa; }
+.vine-shop-zombix .vine-shop-item-art span { background: #82f7d1; color: #103a32; font-size: .6rem; }
+.vine-shop-zombix .vine-shop-item-copy small, .vine-shop-zombix .vine-shop-item-price { color: #9bf6d9; }
+.vine-shop-zombix-uses { display: block; width: fit-content; margin-top: 10px; padding: 5px 9px; border: 1px solid #78f5bf55; border-radius: 8px; background: #78f5bf15; color: #b4ffe6; font-size: .7rem; font-weight: 800; }
+.vine-games-shop .vine-shop-zombix .vine-shop-buy { border-color: #9bffe1; background: #82f7d1; color: #103a32; }
+
+@media (min-width: 701px) {
+  .vine-shop-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 600px; margin-top: 20px; }
+  .vine-shop-products .vine-shop-item { aspect-ratio: 1; min-width: 0; margin: 0; padding: 15px; gap: 10px; grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: 1fr auto auto; border-radius: 18px; align-content: start; }
+  .vine-shop-products .vine-shop-item-art { min-height: 66px; border-radius: 13px; font-size: 2.25rem; }
+  .vine-shop-products .vine-shop-item-art span { right: -3px; bottom: -4px; padding: 3px 5px; font-size: .6rem; }
+  .vine-shop-products .vine-shop-item-copy small { font-size: .53rem; letter-spacing: .04em; }
+  .vine-shop-products h3 { margin: 6px 0; font-size: 1.15rem; }
+  .vine-shop-products .vine-shop-item p { margin-bottom: 10px; font-size: .75rem; line-height: 1.45; }
+  .vine-shop-products .vine-shop-item-price { font-size: 1rem; }
+  .vine-shop-products .vine-shop-zombix-uses { margin-top: 7px; padding: 4px 6px; font-size: .6rem; }
+  .vine-games-shop .vine-shop-products .vine-shop-buy { min-height: 40px; padding: 8px; font-size: .75rem; }
+  .vine-shop-products .vine-shop-item-shortfall { font-size: .63rem; }
+}
+
+.vine-shop-knife-uses { display: block; width: fit-content; margin-top: 10px; padding: 5px 9px; border: 1px solid #d7b7ff55; border-radius: 8px; background: #d7b7ff15; color: #ecd9ff; font-size: .7rem; font-weight: 800; }
+@media (min-width: 701px) { .vine-shop-products .vine-shop-knife-uses { margin-top: 7px; padding: 4px 6px; font-size: .6rem; } }
+
+.vine-shop-cosmetic-heading { margin-top: 28px; }
+.vine-shop-cosmetic-heading h3 { margin: 0; color: #f1fff4; font-size: 1.25rem; }
+.vine-shop-cosmetic-heading p { margin: 5px 0 0; color: #bce3cc; font-size: .8rem; }
+.vine-shop-products.vine-shop-cosmetics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 760px; margin-top: 14px; }
+.vine-shop-cosmetics .vine-shop-cosmetic { aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; gap: 9px; border-color: #8de9cb55; background: radial-gradient(circle at 80% 10%, #7a5aff2b, transparent 42%), linear-gradient(145deg, #172d3d, #123d32); }
+.vine-shop-cosmetics .vine-shop-item-art { width: 52px; min-height: 52px; align-self: flex-start; border-color: #8aeed277; background: radial-gradient(circle, #68e9c94a, #173e45); font-size: 1.8rem; }
+.vine-shop-cosmetics .vine-shop-item-copy { min-width: 0; }
+.vine-shop-cosmetics .vine-shop-item-copy h3 { font-size: 1rem; }
+.vine-shop-cosmetics .vine-shop-item-copy p { margin: 4px 0 7px; font-size: .7rem; line-height: 1.35; }
+.vine-shop-cosmetics .vine-shop-item-copy small { color: #b7f5d6; font-size: .52rem; }
+.vine-shop-cosmetics .vine-shop-item-price { color: #9ff5d5; font-size: .85rem; }
+.vine-shop-cosmetics .vine-shop-buy { width: 100%; min-height: 36px; padding: 7px; border-color: #a4f5d3; background: #a4f5d3; color: #103b30; font-size: .7rem; }
+@media (max-width: 700px) { .vine-shop-products.vine-shop-cosmetics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .vine-shop-products.vine-shop-cosmetics { gap: 9px; }.vine-shop-cosmetics .vine-shop-cosmetic { padding: 10px; }.vine-shop-cosmetics .vine-shop-item-copy h3 { font-size: .9rem; }.vine-shop-cosmetics .vine-shop-item-copy p { font-size: .65rem; } }
+.vine-games-library { min-width: 0; }
+.vine-games-library-title { margin: 0 0 12px; font-size: 1rem; color: #eaffed; }
+.vine-games-coming-soon { margin-top: 26px; padding-top: 18px; border-top: 1px solid #b9c8c433; }
+.vine-games-coming-soon > summary { width: fit-content; padding: 10px 14px; border: 1px solid #aab7b44d; border-radius: 13px; background: #ffffff0a; color: #d5dedb; font-size: .9rem; font-weight: 800; cursor: pointer; }
+.vine-games-coming-soon > summary span { margin-left: 10px; color: #aebeb7; font-size: .65rem; font-weight: 600; }
+.vine-games-coming-soon > p { margin: 12px 0 16px; color: #aabeb2; font-size: .78rem; line-height: 1.5; }
+.vine-games-coming-soon > summary:focus-visible { outline: 3px solid #bef264; outline-offset: 3px; }
+.vine-games-page .vine-game-card.vine-game-coming-soon { filter: grayscale(1); opacity: .65; cursor: not-allowed; background: #ffffff0c; border-color: #ffffff24; box-shadow: none; transform: none; }
+.vine-games-page .vine-game-card.vine-game-coming-soon b { color: #c6d0ca; }
+@media (min-width: 1000px) { .vine-games-home .vine-games-library { grid-area: games; } }
+.vine-recent-game .vine-recent-game-link:disabled { color: #a5b3ab; cursor: not-allowed; text-decoration: none; }
+
+.vine-games-tabs button:disabled { color: #a3b9ac; cursor: not-allowed; opacity: .7; }
+.vine-games-tabs button small { display: block; margin-top: 2px; color: #d5c2ff; font-size: .55rem; letter-spacing: .02em; }
+.vine-games-tabs .vine-rewards-tab { position: relative; }
+.vine-rewards-count { display: inline-grid; place-items: center; min-width: 21px; height: 21px; margin-left: 7px; padding: 0 5px; border: 1px solid #fff8; border-radius: 999px; background: #f43f5e; color: #fff; font-size: .68rem; line-height: 1; vertical-align: middle; box-shadow: 0 0 12px #fb718577; }
+.vine-rewards-summary { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 12px; margin: 20px 0; padding: 18px; border: 1px solid #e4bd7866; border-radius: 18px; background: linear-gradient(130deg, #5b3e2466, #193b30); }
+.vine-rewards-summary > strong { grid-row: span 2; color: #ffd98a; font-size: 2rem; line-height: 1; }
+.vine-rewards-summary > span { color: #fff2d2; font-weight: 900; }
+.vine-rewards-summary > small { color: #d7d9c7; font-size: .72rem; line-height: 1.45; }
+.vine-rewards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.vine-reward-crate { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 10px 12px; padding: 15px; border: 1px solid #d9b56b88; border-radius: 18px; background: linear-gradient(145deg, #49351f, #173b30); box-shadow: inset 0 1px #fff2; }
+.vine-reward-crate.tier-silver { border-color: #dbeafe88; background: linear-gradient(145deg, #394858, #163b35); }
+.vine-reward-crate.tier-gold { border-color: #facc1588; background: linear-gradient(145deg, #67501d, #254636); }
+.vine-reward-crate.tier-emerald { border-color: #34d39988; background: linear-gradient(145deg, #145849, #173a37); }
+.vine-reward-crate.tier-diamond { border-color: #67e8f988; background: linear-gradient(145deg, #164a62, #1a364d); }
+.vine-reward-crate-art { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid #ffffff38; border-radius: 15px; background: #ffffff12; font-size: 1.8rem; }
+.vine-reward-crate-copy { min-width: 0; }
+.vine-reward-crate-copy small { color: #ffe5a7; font-size: .58rem; font-weight: 900; letter-spacing: .1em; }
+.vine-reward-crate-copy h3 { margin: 3px 0; color: #f5fff7; font-size: 1rem; }
+.vine-reward-crate-copy p { margin: 0; color: #c4dfcf; font-size: .68rem; line-height: 1.4; }
+.vine-reward-crate .vine-shop-buy, .vine-reward-opened { grid-column: 1 / -1; }
+.vine-reward-crate .vine-shop-buy { border-color: #f3d38c; background: #f3d38c; color: #392a16; font-weight: 900; }
+.vine-reward-opened { padding: 8px; border-radius: 10px; background: #ffffff12; color: #b8f5d2; font-size: .75rem; font-weight: 900; text-align: center; }
+.vine-rewards-empty, .vine-rewards-message { padding: 15px; border: 1px solid #d5c08355; border-radius: 14px; background: #ffffff0c; color: #e2efd8; font-size: .82rem; line-height: 1.5; }
+.vine-rewards-message { border-color: #a4f5d366; color: #bdffda; }
+.vine-multiplayer-coming { max-width: 600px; margin: 24px auto; padding: 34px 22px; border: 1px solid #c4a4e755; border-radius: 22px; background: linear-gradient(140deg, #292144, #123d30); text-align: center; }
+.vine-multiplayer-coming > span { font-size: 2.5rem; }.vine-multiplayer-coming h2 { margin: 12px 0 8px; }.vine-multiplayer-coming p { color: #c5d9cc; }

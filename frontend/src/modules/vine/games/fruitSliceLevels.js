@@ -19,10 +19,10 @@ export function resolveFruitSliceHit(items, id) {
   return { bomb: false, remaining: items.filter((item) => item.id !== id), fruitCount: 1, mystery: false };
 }
 
-export function scoreFruitSliceHits(combo, count) {
+export function scoreFruitSliceHits(combo, count, superKnife = false) {
   let points = 0;
   for (let i = 1; i <= count; i += 1) points += (combo + i) % 5 === 0 ? 20 : 10;
-  return points;
+  return points * (superKnife ? 2 : 1);
 }
 
 export function getFruitSliceCheckpoint(progress) {
@@ -36,7 +36,7 @@ export function getFruitSliceCheckpoint(progress) {
 export function fruitSliceLevelSettings(level) {
   const stage = Math.max(1, Math.min(MAX_SLICE_LEVEL, Math.floor(level) || 1));
   return {
-    target: Math.min(400, 100 + (stage - 1) * 20),
+    target: Math.ceil(stage / 10) * 400,
     spawnMs: Math.max(300, 500 - (stage - 1) * 10),
     bombChance: Math.min(.23, .1 + (stage - 1) * .005),
   };

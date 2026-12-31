@@ -11,11 +11,18 @@ test('starts new players at level one and restores a saved checkpoint', () => {
 test('levels get harder within playable limits', () => {
   const first = fruitSliceLevelSettings(1);
   const later = fruitSliceLevelSettings(10);
-  assert.equal(first.target, 100);
-  assert.ok(later.target > first.target);
+  assert.equal(first.target, 400);
+  assert.equal(fruitSliceLevelSettings(9).target, 400);
+  assert.equal(fruitSliceLevelSettings(10).target, 400);
+  assert.equal(fruitSliceLevelSettings(11).target, 800);
+  assert.equal(fruitSliceLevelSettings(20).target, 800);
+  assert.equal(fruitSliceLevelSettings(21).target, 1200);
+  assert.equal(fruitSliceLevelSettings(30).target, 1200);
+  assert.equal(fruitSliceLevelSettings(31).target, 1600);
+  assert.equal(later.target, 400);
   assert.ok(later.spawnMs < first.spawnMs);
   assert.ok(later.bombChance > first.bombChance);
-  assert.equal(fruitSliceLevelSettings(MAX_SLICE_LEVEL).target, 400);
+  assert.equal(fruitSliceLevelSettings(MAX_SLICE_LEVEL).target, 40000);
   assert.equal(fruitSliceLevelSettings(MAX_SLICE_LEVEL).spawnMs, 300);
 });
 
@@ -40,4 +47,12 @@ test('Time Machine fruit appears once after ten fruit in eligible levels', () =>
   assert.equal(shouldSpawnTimeFruit('levels', 15, 12, false), true);
   assert.equal(shouldSpawnTimeFruit('levels', 11, 10, false), false);
   assert.equal(shouldSpawnTimeFruit('timed', 10, 10, false), false);
+});
+
+test('Super Knife doubles regular fruit, streak bonuses and Mystery Fruit clears', () => {
+  assert.equal(scoreFruitSliceHits(0, 1, true), 20);
+  assert.equal(scoreFruitSliceHits(4, 1, true), 40);
+  assert.equal(scoreFruitSliceHits(4, 3, true), 80);
+  assert.equal(scoreFruitSliceHits(0, 0, true), 0);
+  assert.equal(scoreFruitSliceHits(4, 3, false), 40);
 });

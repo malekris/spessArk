@@ -18,6 +18,7 @@ import {
 } from "../utils/vineAuth";
 import { socket } from "../../../socket";
 import "./VineProtectedRoute.css";
+import VineShopNotice from "./VineShopNotice";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const ACTIVITY_EVENTS = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "input", "change"];
@@ -434,6 +435,7 @@ export default function VineProtectedRoute() {
   return (
     <>
       <Outlet />
+      {!birthdayMissing && !activeNotice && !warningVisible && <VineShopNotice key={getVineUser()?.id} userId={getVineUser()?.id} />}
       {keepaliveNotice && !warningVisible && !activeNotice ? (
         <div className="vine-session-toast" role="status" aria-live="polite">
           {keepaliveNotice}

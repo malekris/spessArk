@@ -1,9 +1,11 @@
+import { COMING_SOON_GAMES, isSoloGameAvailable } from '../games/gameAvailability';
+import { createClientRequestId } from '../../../utils/requestId';
 import RunnerScenery from '../games/RunnerScenery';
 import VineGamesRank from '../components/VineGamesRank';
 import useGamePoints from '../games/useGamePoints';
 import VineGamesVerifiedBadge from '../components/VineGamesVerifiedBadge';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import "./VineGames.css";
 import { VineMerge, WordScramble } from "../games/ExtraGames";
 import { createRunnerSounds } from "../games/runnerSounds";
@@ -51,19 +53,34 @@ function GamesLeaderboard({ token, revision }) {
 }
 
 export default function VineGames() {
+  const location = useLocation();
   useEffect(() => {
     document.title = "Vine — Games";
   }, []);
   const [player, setPlayer] = useState(() => getVineUser() || {});
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [game, setGame] = useState("");
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('multiplayer') === '1' ? 'multiplayer' : 'solo');
+  const [comingSoonOpen, setComingSoonOpen] = useState(false);
+  const [tab, setTab] = useState(() => { const params = new URLSearchParams(window.location.search); return params.get('shop') === '1' ? 'shop' : params.get('multiplayer') === '1' ? 'multiplayer' : 'solo'; });
   const [progress, setProgress] = useState(null);
   const [notice, setNotice] = useState("");
   const [recentPlayError, setRecentPlayError] = useState(false);
   const [pendingSave, setPendingSave] = useState(null);
   const [saving, setSaving] = useState(false);
   const [leaderboardRevision, setLeaderboardRevision] = useState(0);
+  const [wallet, setWallet] = useState(null);
+  const [walletError, setWalletError] = useState(false);
+  const [walletRetry, setWalletRetry] = useState(0);
+  const [shopBusy, setShopBusy] = useState(false);
+  const [shopMessage, setShopMessage] = useState('');
+  const [zombixBuying, setZombixBuying] = useState(false);
+  const [cosmeticBusy, setCosmeticBusy] = useState('');
+  const [rewardBusy, setRewardBusy] = useState(0);
+  const [rewardsMessage, setRewardsMessage] = useState('');
+  const knifeRequests = useRef({});
+  const knifePending = useRef(false);
+  const zombixRequests = useRef({});
+  const zombixPending = useRef(false);
   const [input, setInput] = useState("");
   const [deck, setDeck] = useState([]);
   const [flipped, setFlipped] = useState([]);
@@ -81,6 +98,112 @@ export default function VineGames() {
   const token = localStorage.getItem("vine_token");
   const username = player.username || "";
   const points = useGamePoints({ token, username, progress, onSaved: () => setLeaderboardRevision((value) => value + 1) });
+  useEffect(() => {
+    const controller = new AbortController();
+    setWalletError(false);
+    fetch(`${API}/api/vine/games/wallet`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal, cache: 'no-store',
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('Could not load wallet');
+      setWallet(await response.json());
+    }).catch((error) => { if (error.name !== 'AbortError') setWalletError(true); });
+    return () => controller.abort();
+  }, [token, leaderboardRevision, tab, walletRetry]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('shop') === '1') { setRunning(false); setGame(''); setTab('shop'); }
+  }, [location.key, location.search]);
+  const openShop = () => { setRunning(false); setGame(''); setTab('shop'); };
+  const requestKnife = async (action, requestId) => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/super-knife`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, requestId }), signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not update your knife.');
+      setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('Knife confirmation timed out. Please try again.');
+      throw error;
+    } finally { window.clearTimeout(timeout); }
+  };
+  const updateKnife = async (action) => {
+    if (shopBusy || knifePending.current) return;
+    knifePending.current = true; setShopBusy(true); setShopMessage('');
+    const requestId = knifeRequests.current[action] ||= createClientRequestId(`knife-${action}`);
+    try {
+      await requestKnife(action, requestId);
+      delete knifeRequests.current[action];
+      setShopMessage(action === 'buy' ? 'Super Knife equipped! Three boosted rounds are ready.' : action === 'equip' ? 'Super Knife equipped. One use starts with your first fruit.' : 'Standard knife equipped.');
+    } catch (error) { setShopMessage(error.message || 'Could not reach Vine Shop. Try again.'); }
+    finally { knifePending.current = false; setShopBusy(false); }
+  };
+  const updateCosmetic = async (id, action) => {
+    if (cosmeticBusy) return;
+    setCosmeticBusy(id);
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/cosmetics`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not update cosmetic.');
+      setWallet(data);
+      setWalletRetry((value) => value + 1);
+      setShopMessage('Cosmetic updated.');
+    } catch (error) {
+      setShopMessage(error.message || 'Could not update cosmetic.');
+    } finally { setCosmeticBusy(''); }
+  };
+  const openRewardCrate = async (milestone) => {
+    if (rewardBusy) return;
+    setRewardBusy(milestone);
+    setRewardsMessage('');
+    try {
+      const response = await fetch(`${API}/api/vine/games/rewards/open`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ milestone }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not open this crate.');
+      setWallet(data);
+      setWalletRetry((value) => value + 1);
+      setRewardsMessage(`${data.openedCrate.tier} crate opened! You received ${data.openedCrate.reward}.`);
+    } catch (error) {
+      setRewardsMessage(error.message || 'Could not open this crate.');
+    } finally { setRewardBusy(0); }
+  };
+  const updateZombix = async (action) => {
+    if (zombixPending.current) throw new Error('Your potion is being updated.');
+    zombixPending.current = true;
+    const requestId = zombixRequests.current[action] ||= createClientRequestId(`zombix-${action}`);
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/zombix`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, requestId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not update Zombix.');
+      setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
+      delete zombixRequests.current[action];
+      return true;
+    } finally { zombixPending.current = false; }
+  };
+  const buyZombix = async () => {
+    if (zombixBuying) return;
+    setZombixBuying(true);
+    try { await updateZombix('buy'); setShopMessage('Zombix loaded: two revives are ready for your next Fruit Slice run.'); }
+    catch (error) { setShopMessage(error.message || 'Could not buy Zombix. Please try again.'); }
+    finally { setZombixBuying(false); }
+  };
+  const cashLabel = wallet ? `VC$ ${wallet.balance.toLocaleString()}` : 'VC$ —';
+
 
   useEffect(() => {
     if (!username || !token) return undefined;
@@ -151,6 +274,7 @@ export default function VineGames() {
       setGame(''); setTab('multiplayer');
       return;
     }
+    if (!isSoloGameAvailable(selected)) return;
     setTab('solo');
     if (!progress) return;
     if (selected === 'memory') startMemory(progress.memory_level || 1);
@@ -176,18 +300,31 @@ export default function VineGames() {
   return <main className="vine-games-page">
     <header className="vine-games-header">
       <Link to="/vine/feed">← Vine feed</Link>
-      <div className="vine-games-player">
+      <div className={`vine-games-player frame-${wallet?.cosmetics?.equipped?.frame || 'default'}`}>
         <span className="vine-games-player-identity">
           <span className="vine-games-player-avatar">{avatarSrc && !avatarFailed ? <img src={avatarSrc} alt="" onError={() => setAvatarFailed(true)} /> : <span aria-hidden="true">{displayName.charAt(0).toUpperCase()}</span>}</span>
-          <span className="vine-games-player-copy"><small>READY, PLAYER</small><strong>{displayName}</strong>{username && <span>@{username}</span>}</span>
+          <span className="vine-games-player-copy"><small>READY, PLAYER</small><strong className={`vine-games-name name-${wallet?.cosmetics?.equipped?.name || 'default'}`}>{displayName}</strong>{username && <span>@{username}</span>}</span>
         </span>
         {playerLevel ? <div className="vine-games-player-level">
           <div className="vine-games-star-line"><span aria-label={`${playerLevel.level} out of 6 stars`}>{Array.from({ length: 6 }, (_, index) => <span key={index} aria-hidden="true" className={index < playerLevel.level ? "earned" : "unearned"}>★</span>)}</span><strong>Level {playerLevel.level}</strong></div>
           <div className="vine-games-level-bar" role="progressbar" aria-label="Progress to next star" aria-valuemin={0} aria-valuemax={100} aria-valuenow={playerLevel.percent}><span style={{ width: `${playerLevel.percent}%` }} /></div>
           <small>{playerLevel.nextThreshold === null ? `${playerLevel.points} points · Max level` : `${playerLevel.points} points · ${playerLevel.remaining} to next star`}</small>
         </div> : <small className="vine-games-player-loading">Loading level…</small>}
+        <button type="button" className="vine-games-cash" onClick={openShop} aria-label={`Vine Cash ${cashLabel}. Open Vine Shop`}>
+          <span className="vine-games-cash-icon" aria-hidden="true">VC$</span>
+          <span><small>{walletError ? 'Balance unavailable' : 'Vine Cash'}</small><strong>{cashLabel}</strong></span>
+          <span aria-hidden="true">↗</span>
+        </button>
       </div>
     </header>
+    <section className="vine-inventory-card" aria-labelledby="vine-inventory-title">
+      <div className="vine-inventory-heading"><div><small>YOUR LOADOUT</small><h2 id="vine-inventory-title">Inventory</h2></div><button type="button" onClick={openShop}>Vine Shop <span aria-hidden="true">↗</span></button></div>
+      {walletError ? <p className="vine-inventory-loading">Inventory couldn’t load. Refresh the page to try again.</p> : !wallet ? <p className="vine-inventory-loading">Loading your items…</p> : <div className="vine-inventory-stats">
+        <div className="vine-inventory-stat"><span aria-hidden="true">🧪</span><div><strong>{wallet.zombix?.remaining || 0}</strong><small>Zombix revives</small><em>Fruit Slice</em></div></div>
+        <div className="vine-inventory-stat"><span aria-hidden="true">🔪</span><div><strong>{wallet.superKnife?.remaining || 0}</strong><small>Knife rounds</small><em>{wallet.superKnife?.equipped ? 'Equipped · Fruit Slice' : 'Fruit Slice'}</em></div></div>
+        <div className="vine-inventory-stat"><span aria-hidden="true">✨</span><div><strong>{wallet.cosmetics?.owned?.length || 0}</strong><small>Cosmetics</small><em>{Object.values(wallet.cosmetics?.equipped || {}).filter(Boolean).length} equipped</em></div></div>
+      </div>}
+    </section>
     <div className={`vine-games-wrap ${tab === 'solo' && !game ? 'vine-games-home' : ''}`}>
       <div className="vine-games-intro">
         <span>YOUR LITTLE ARCADE</span>
@@ -199,19 +336,22 @@ export default function VineGames() {
       <details className="vine-games-level-help"><summary>How leaderboard points work</summary><p>Fruit Slice, Runner, Merge, Hoops, and Blocks add the points you earn during play. Memory Garden adds one point per matched pair. Vine Word adds one point per newly found correct letter position each day. Word Scramble adds one point per letter in a solved word. Warfare adds one point per dodged bullet. Garden Builder adds one point for planting, watering, or growing, and ten for harvesting. Multiplayer adds your match scores. Existing saved progress gives you a starting balance.</p></details>
       {points.status && <p className="vine-leaderboard-note" role="status">{points.status}</p>}
       {(notice || recentPlayError) && <div className="vine-games-notice" role="status">{notice && <div>{notice} <button disabled={saving} onClick={() => pendingSave ? save(pendingSave) : load().then(() => setNotice("")).catch((error) => setNotice(error.message))}>Retry</button></div>}{recentPlayError && <div>Couldn’t add that play to Recent players. Your game can still be played and its progress saved.</div>}</div>}
-      <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} onClick={() => { setRunning(false); setGame(''); setRecentMultiplayerGame(null); setTab('multiplayer'); }}>Multiplayer</button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button></div>
-      {tab === 'recent' ? <VineRecentPlayers token={token} onOpenGame={openRecentGame} /> : tab === 'multiplayer' ? <VineMultiplayer token={token} initialGame={recentMultiplayerGame || 'archery'} openLobby={Boolean(recentMultiplayerGame)} /> : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-grid">
-        <button className="vine-game-card word" onClick={() => { recordGamePlay('word'); setGame("word"); }}><span>🔤</span><small>DAILY WORD</small><strong>Vine Word</strong><p>Six tries. One five-letter word.</p><b>{progress.word_day === day && progress.word_guesses.length ? "Continue today’s word →" : "Play today’s word →"}</b></button>
+      <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} disabled aria-label="Multiplayer — Coming soon">Multiplayer <small>Coming soon</small></button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button><button role="tab" aria-selected={tab === 'shop'} onClick={openShop}>Vine Shop</button><button role="tab" aria-selected={tab === 'rewards'} onClick={() => { setRunning(false); setGame(''); setTab('rewards'); }} className="vine-rewards-tab">Vine Rewards{(wallet?.rewards?.unopenedCount || 0) > 0 && <span className="vine-rewards-count" aria-label={`${wallet.rewards.unopenedCount} unopened crates`}>{wallet.rewards.unopenedCount > 99 ? '99+' : wallet.rewards.unopenedCount}</span>}</button></div>
+      {tab === 'multiplayer' ? <section className="vine-multiplayer-coming"><span aria-hidden="true">🏹</span><h2>Multiplayer is coming soon</h2><p>We’re tuning the challenges before opening the lobby again.</p></section> : tab === 'recent' ? <VineRecentPlayers token={token} onOpenGame={openRecentGame} /> : tab !== 'solo' ? null : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-library">
+        <h2 className="vine-games-library-title">Play now</h2>
+        <div className="vine-games-grid">
         <button className="vine-game-card memory" onClick={() => startMemory(progress.memory_level)}><span>🌼</span><small>MATCH & GROW</small><strong>Memory Garden</strong><p>Find the pairs and grow through levels.</p><b>Level {progress.memory_level} →</b></button>
         <button className="vine-game-card runner" onClick={startRunner}><span>🏃</span><small>ONE-TAP ARCADE</small><strong>Vine Runner</strong><p>Jump the obstacles and beat your best.</p><b>Best: {progress.runner_best} →</b></button>
-        <button className="vine-game-card merge" onClick={() => { recordGamePlay('merge'); setGame("merge"); }}><span>🍃</span><small>COMBINE & GROW</small><strong>Vine Merge</strong><p>Match tiles and grow your score.</p><b>Best: {progress.merge_best || 0} →</b></button>
-        <button className="vine-game-card scramble" onClick={() => { recordGamePlay('scramble'); setGame("scramble"); }}><span>🔠</span><small>UNSCRAMBLE</small><strong>Word Scramble</strong><p>Untangle words and unlock levels.</p><b>Level {progress.scramble_level || 1} →</b></button>
-        <button className="vine-game-card warfare" onClick={() => { recordGamePlay('warfare'); setGame("warfare"); }}><span>🎯</span><small>DODGE & SURVIVE</small><strong>Vine Warfare</strong><p>Dodge the shots, collect fruit, and clear 50 levels.</p><b>{progress.warfare_cleared >= WARFARE_MAX_LEVEL ? "All levels cleared" : `Level ${Math.min(WARFARE_MAX_LEVEL, (progress.warfare_cleared || 0) + 1)}`} →</b></button>
         <button className="vine-game-card garden" onClick={() => { recordGamePlay('garden'); setGame('garden'); }}><span>🌱</span><small>PLANT & GROW</small><strong>Garden Builder</strong><p>Grow flowers and earn garden points.</p><b>{progress.arcade?.garden?.best || 0} points →</b></button>
         <button className="vine-game-card slice" onClick={() => { recordGamePlay('slice'); setGame('slice'); }}><span>🍉</span><small>SLICE & DODGE</small><strong>Fruit Slice</strong><p>Slice fruit and level up.</p><b>Level {getFruitSliceCheckpoint(progress).level} · Best: {progress.arcade?.slice?.best || 0} →</b></button>
-        <button className="vine-game-card stack" onClick={() => { recordGamePlay('stack'); setGame('stack'); }}><span>🧱</span><small>STACK IT UP</small><strong>Vine Stack</strong><p>Time your drops and build a tower.</p><b>Best: {progress.arcade?.stack?.best || 0} floors →</b></button>
-        <button className="vine-game-card hoops" onClick={() => { recordGamePlay('hoops'); setGame('hoops'); }}><span>🏀</span><small>SHOOT YOUR SHOT</small><strong>Vine Hoops</strong><p>Time ten shots and beat your best.</p><b>Best: {progress.arcade?.hoops?.best || 0} →</b></button>
-        <button className="vine-game-card blocks" onClick={() => { recordGamePlay('blocks'); setGame('blocks'); }}><span>🧩</span><small>PLACE & CLEAR</small><strong>Vine Blocks</strong><p>Place shapes and clear the board.</p><b>Best: {progress.arcade?.blocks?.best || 0} →</b></button>
+        </div>
+        <details className="vine-games-coming-soon" open={comingSoonOpen} onToggle={(event) => setComingSoonOpen(event.currentTarget.open)}>
+          <summary>Coming soon <span>{COMING_SOON_GAMES.length} games · {comingSoonOpen ? 'Tap to collapse' : 'Tap to expand'}</span></summary>
+          <p>Getting a little more polish. These games will reopen when they’re ready.</p>
+          <div className="vine-games-grid">
+            {COMING_SOON_GAMES.map((item) => <button type="button" key={item.id} className={`vine-game-card vine-game-coming-soon ${item.id}`} disabled aria-label={`${item.name} — Coming soon`}><span aria-hidden="true">{item.icon}</span><small>IN THE WORKSHOP</small><strong>{item.name}</strong><p>{item.description}</p><b>🔒 Coming soon</b></button>)}
+          </div>
+        </details>
       </div> : <section className="vine-game-panel">
         <button className="vine-games-back" disabled={saving || Boolean(pendingSave)} onClick={() => { setRunning(false); setGame(""); }}>← All games</button>
         {game === "word" && <><h2>Vine Word 🔤</h2><p>Guess the daily five-letter word in six tries. A new word arrives at midnight UTC.</p><div className="vine-word-board" aria-label="Your guesses">{Array.from({ length: 6 }, (_, row) => { const guess = guesses[row] || ""; const marks = guess ? markGuess(guess, answer) : []; return <div className="vine-word-row" key={row}>{Array.from({ length: 5 }, (_, col) => <span className={`vine-word-tile ${marks[col] || ""}`} key={col}>{guess[col] || ""}</span>)}</div>; })}</div><div className="vine-word-key"><span>🟩 right place</span><span>🟨 in word</span><span>⬜ not in word</span></div>{wordFinished ? <p className="vine-game-result">{won ? "Lovely! You found today’s word 🌱" : `Today’s word was ${answer}. Try again tomorrow!`}</p> : <form className="vine-word-form" onSubmit={submitWord}><label htmlFor="vine-word-input">Your guess</label><div><input id="vine-word-input" value={input} onChange={(e) => setInput(e.target.value.replace(/[^a-z]/gi, "").toUpperCase().slice(0, 5))} maxLength={5} autoComplete="off" placeholder="ABCDE" /><button disabled={input.length !== 5 || saving || Boolean(pendingSave)}>Guess</button></div></form>}</>}
@@ -221,10 +361,65 @@ export default function VineGames() {
         {game === "scramble" && <WordScramble points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "warfare" && <VineWarfare points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "garden" && <GardenBuilder points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} />}
+        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} sliceTrail={wallet?.cosmetics?.equipped?.trail || ''} superKnife={Boolean(wallet?.superKnife?.equipped)} knifeRemaining={wallet?.superKnife?.remaining || 0} onConsumeKnife={async (roundId) => Boolean((await requestKnife('consume', roundId)).knifeRound?.active)} zombixRemaining={wallet?.zombix?.remaining || 0} onRevive={() => updateZombix('revive')} onPrepareZombix={openShop} />}
         {game === "stack" && <VineStack points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "hoops" && <VineHoops points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "blocks" && <VineBlocks points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
+      </section>}
+      {tab === 'shop' && <section className="vine-games-shop" aria-labelledby="vine-shop-title">
+        <div className="vine-shop-heading"><span className="vine-shop-icon" aria-hidden="true">🛍️</span><div><h2 id="vine-shop-title">Vine Shop</h2><p>Your play earns a little more.</p></div></div>
+        <div className="vine-shop-balance"><span>Your Vine Cash</span><strong>{cashLabel}</strong><small>Every 10 lifetime leaderboard points earns VC$10.</small></div>
+        {walletError ? <p role="status">Couldn’t load your balance. <button type="button" onClick={() => setWalletRetry((value) => value + 1)}>Retry</button></p> : !wallet ? <p role="status">Loading Vine Cash…</p> : <p>{wallet.score.toLocaleString()} saved arcade points · {10 - wallet.score % 10} points to your next VC$10.</p>}
+        <div className="vine-shop-cosmetic-heading"><h3>In Game Items</h3></div>
+        <div className="vine-shop-products">
+        <article className="vine-shop-item">
+          <div className="vine-shop-item-art" aria-hidden="true">🔪<span>×2 · 3 USES</span></div>
+          <div className="vine-shop-item-copy"><small>FRUIT SLICE · 3-ROUND BOOST</small><h3>Super Knife</h3><p>Double slice points for three rounds. One use starts with your first fruit; Zombix revives keep the same boost.</p><strong className="vine-shop-item-price">VC$ 3,000</strong><span className="vine-shop-knife-uses">{wallet?.superKnife?.remaining || 0} / 3 rounds remaining</span></div>
+          <button type="button" className="vine-shop-buy" disabled={shopBusy || !wallet || walletError || (!wallet.superKnife?.owned && wallet.balance < 3000)} onClick={() => updateKnife(!wallet.superKnife?.owned ? 'buy' : wallet.superKnife.equipped ? 'unequip' : 'equip')}>
+            {shopBusy ? 'Saving…' : !wallet?.superKnife?.owned ? 'Buy & equip' : wallet.superKnife.equipped ? '✓ Equipped · Unequip' : 'Equip Super Knife'}
+          </button>
+          {wallet && !wallet.superKnife?.owned && wallet.balance < 3000 && <small className="vine-shop-item-shortfall">Earn VC$ {(3000 - wallet.balance).toLocaleString()} more to unlock.</small>}
+        </article>
+        <article className="vine-shop-item vine-shop-zombix">
+          <div className="vine-shop-item-art" aria-hidden="true">🧪<span>2 LIVES</span></div>
+          <div className="vine-shop-item-copy"><small>FRUIT SLICE · PRE-RUN LOADOUT</small><h3>Zombix</h3><p>Load two revives before you start Fruit Slice. Revives keep your score; timed runs get 15 extra seconds. Purchases are disabled during a run.</p><strong className="vine-shop-item-price">VC$ 1,500</strong><span className="vine-shop-zombix-uses">{wallet?.zombix?.remaining || 0} / 2 revives loaded</span></div>
+          <button type="button" className="vine-shop-buy" disabled={shopBusy || zombixBuying || !wallet || walletError || wallet.zombix?.remaining > 0 || wallet.balance < 1500} onClick={buyZombix}>{zombixBuying ? 'Loading…' : wallet?.zombix?.remaining > 0 ? `${wallet.zombix.remaining} revives loaded` : 'Load Zombix · 2 revives'}</button>
+          {wallet && !wallet.zombix?.remaining && wallet.balance < 1500 && <small className="vine-shop-item-shortfall">Earn VC$ {(1500 - wallet.balance).toLocaleString()} more to unlock.</small>}
+        </article>
+        </div>
+        <div className="vine-shop-cosmetic-heading"><h3>Cosmetics</h3><p>Player frames, name effects, and Fruit Slice trails.</p></div>
+        <div className="vine-shop-products vine-shop-cosmetics">
+          {[
+            { id: 'frame-neon', slot: 'frame', name: 'Neon Vine Frame', icon: '🌿', price: 1200, kind: 'PLAYER FRAME' },
+            { id: 'frame-chrome', slot: 'frame', name: 'Chrome Frame', icon: '🪞', price: 1800, kind: 'PLAYER FRAME' },
+            { id: 'name-glow', slot: 'name', name: 'Arcade Glow', icon: '✨', price: 1000, kind: 'NAME EFFECT' },
+            { id: 'name-prism', slot: 'name', name: 'Prism Name', icon: '💠', price: 1600, kind: 'NAME EFFECT' },
+            { id: 'trail-leaf', slot: 'trail', name: 'Leaf Trail', icon: '🍃', price: 900, kind: 'FRUIT SLICE TRAIL' },
+            { id: 'trail-neon', slot: 'trail', name: 'Neon Trail', icon: '💫', price: 1400, kind: 'FRUIT SLICE TRAIL' },
+          ].map((item) => {
+            const owned = wallet?.cosmetics?.owned?.includes(item.id);
+            const active = wallet?.cosmetics?.equipped?.[item.slot] === item.id;
+            return <article className="vine-shop-item vine-shop-cosmetic" key={item.id}>
+              <div className="vine-shop-item-art" aria-hidden="true">{item.icon}</div>
+              <div className="vine-shop-item-copy"><small>{item.kind}</small><h3>{item.name}</h3><p>Personalize your Vine Games look.</p><strong className="vine-shop-item-price">{owned ? 'Owned' : `VC$ ${item.price.toLocaleString()}`}</strong></div>
+              <button type="button" className="vine-shop-buy" disabled={!wallet || walletError || Boolean(cosmeticBusy) || (!owned && wallet.balance < item.price)} onClick={() => updateCosmetic(item.id, owned ? active ? 'unequip' : 'equip' : 'buy')}>{cosmeticBusy === item.id ? 'Saving…' : active ? '✓ Equipped · Remove' : owned ? 'Equip' : 'Buy cosmetic'}</button>
+            </article>;
+          })}
+        </div>
+        {shopMessage && <p role="status">{shopMessage}</p>}
+      </section>}
+      {tab === 'rewards' && <section className="vine-games-shop vine-rewards-panel" aria-labelledby="vine-rewards-title">
+        <div className="vine-shop-heading"><span className="vine-shop-icon" aria-hidden="true">🎁</span><div><h2 id="vine-rewards-title">Vine Rewards</h2><p>Milestone crates for your lifetime arcade grind.</p></div></div>
+        <div className="vine-rewards-summary"><strong>{wallet?.rewards?.unopenedCount || 0}</strong><span>unopened crates</span><small>Every 10,000 lifetime points unlocks a crate with VC$ 10,000 plus game items. Cash goes straight into your Vine Cash balance.</small></div>
+        {walletError ? <p role="status">Couldn’t load your rewards. <button type="button" onClick={() => setWalletRetry((value) => value + 1)}>Retry</button></p> : !wallet ? <p role="status">Loading Vine Rewards…</p> : wallet.rewards?.crates?.length ? <div className="vine-rewards-grid">{wallet.rewards.crates.map((crate) => {
+          const reward = crate.milestone === 10000 ? 'VC$ 10,000 + Zombix · 2 revives' : crate.milestone === 20000 ? 'VC$ 10,000 + Super Knife · 3 boosted rounds' : 'VC$ 10,000 + Zombix · 2 revives + Super Knife · 3 boosted rounds';
+          return <article className={`vine-reward-crate tier-${crate.tier.toLowerCase()} ${crate.opened ? 'is-opened' : 'is-unopened'}`} key={crate.milestone}>
+            <div className="vine-reward-crate-art" aria-hidden="true">{crate.opened ? '📦' : '🎁'}</div>
+            <div className="vine-reward-crate-copy"><small>{crate.tier.toUpperCase()} CRATE</small><h3>{crate.milestone.toLocaleString()} points</h3><p>{crate.opened ? `Claimed: ${reward}` : `Contains: ${reward}`}</p></div>
+            {crate.opened ? <span className="vine-reward-opened">✓ Opened</span> : <button type="button" className="vine-shop-buy" disabled={Boolean(rewardBusy)} onClick={() => openRewardCrate(crate.milestone)}>{rewardBusy === crate.milestone ? 'Opening…' : 'Open crate'}</button>}
+          </article>;
+        })}</div> : <p className="vine-rewards-empty">Your first crate unlocks at 10,000 lifetime arcade points. Keep playing to earn it. 🌱</p>}
+        {rewardsMessage && <p className="vine-rewards-message" role="status">{rewardsMessage}</p>}
       </section>}
       {tab === 'solo' && !game && progress && <GamesLeaderboard token={token} revision={leaderboardRevision} />}
     </div>

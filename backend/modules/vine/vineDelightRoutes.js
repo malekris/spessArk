@@ -78,6 +78,14 @@ export default function createVineDelightRouter({
         INDEX vine_game_plays_recent (id)
       )
     `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_live_presence (
+        user_id INT NOT NULL PRIMARY KEY,
+        game VARCHAR(30) NOT NULL,
+        level INT NULL,
+        seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX vine_game_live_seen (seen_at)
+      )
+    `); await db.query(`
       CREATE TABLE IF NOT EXISTS vine_game_arcade_progress (
         user_id INT NOT NULL,
         game VARCHAR(20) NOT NULL,
@@ -229,6 +237,47 @@ export default function createVineDelightRouter({
       await db.query('INSERT INTO vine_game_plays (user_id, game) VALUES (?, ?)', [Number(req.user.id), game]);
       return res.status(201).json({ success: true });
     } catch (error) { console.error('Vine game play recording error:', error); return res.status(500).json({ message: 'Could not record game activity' }); }
+  });
+
+  router.post('/games/now-playing', authenticate, async (req, res) => {
+    try {
+      const allowedGames = ['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'stack', 'hoops', 'blocks'];
+      const game = req.body?.game;
+      const level = req.body?.level == null ? null : Number(req.body.level);
+      if (game !== null && game !== '' && !allowedGames.includes(game)) return res.status(400).json({ message: 'Invalid game' });
+      if (level !== null && (!Number.isSafeInteger(level) || level < 1 || level > 10000)) return res.status(400).json({ message: 'Invalid level' });
+      await ensureGamesSchema();
+      if (!game) {
+        if (typeof req.body?.previousGame === 'string' && allowedGames.includes(req.body.previousGame)) {
+          await db.query('DELETE FROM vine_game_live_presence WHERE user_id = ? AND game = ?', [Number(req.user.id), req.body.previousGame]);
+        }
+        return res.json({ success: true, active: false });
+      }
+      await db.query(`
+        INSERT INTO vine_game_live_presence (user_id, game, level, seen_at) VALUES (?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE game = VALUES(game), level = VALUES(level), seen_at = NOW()
+      `, [Number(req.user.id), game, level]);
+      return res.json({ success: true, active: true });
+    } catch (error) { console.error('Vine now-playing update error:', error); return res.status(500).json({ message: 'Could not update live game status' }); }
+  });
+
+  router.get('/games/now-playing', authenticate, async (req, res) => {
+    try {
+      await ensureGamesSchema();
+      await ensureAdvancedSettingsSchema();
+      const viewerId = Number(req.user.id);
+      const [rows] = await db.query(`
+        SELECT live.user_id, live.game, live.level, live.seen_at, u.username, u.display_name, u.avatar_url, u.is_verified
+        FROM vine_game_live_presence live JOIN vine_users u ON u.id = live.user_id
+        WHERE live.seen_at >= DATE_SUB(NOW(), INTERVAL 75 SECOND)
+          AND u.id <> ?
+          AND COALESCE(u.is_private, 0) = 0 AND COALESCE(u.hide_from_search, 0) = 0 AND COALESCE(u.show_last_active, 1) = 1
+          AND u.deactivated_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM vine_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
+        ORDER BY live.seen_at DESC LIMIT 30
+      `, [viewerId, viewerId, viewerId]);
+      return res.json({ players: rows });
+    } catch (error) { console.error('Vine now-playing load error:', error); return res.status(500).json({ message: 'Could not load live players' }); }
   });
 
   router.get('/games/leaderboard', authenticate, async (req, res) => {

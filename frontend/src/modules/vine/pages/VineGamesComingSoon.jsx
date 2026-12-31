@@ -239,6 +239,21 @@ export default function VineGames() {
       .then((response) => { if (!response.ok) throw new Error('Could not record game activity'); setRecentPlayError(false); })
       .catch(() => setRecentPlayError(true));
   };
+  const currentGameLevel = game === 'memory' ? memoryLevel
+    : game === 'slice' ? getFruitSliceCheckpoint(progress || {}).level
+      : game === 'scramble' ? Number(progress?.scramble_level || 1)
+        : game === 'warfare' ? Number(progress?.warfare_cleared || 0) + 1
+          : null;
+  useEffect(() => {
+    if (!game || !token) return undefined;
+    const sendHeartbeat = () => fetch(`${API}/api/vine/games/now-playing`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game, level: currentGameLevel }), keepalive: true,
+    }).catch(() => {});
+    void sendHeartbeat();
+    const interval = window.setInterval(sendHeartbeat, 20000);
+    return () => window.clearInterval(interval);
+  }, [game, currentGameLevel, token]);
   const day = dayKey();
   const answer = dailyWord(day);
   const guesses = progress?.word_day === day ? progress.word_guesses : [];

@@ -16,6 +16,17 @@ export default function VineRecentPlayers({ token, onOpenGame }) {
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [livePlayers, setLivePlayers] = useState([]);
+  useEffect(() => {
+    let active = true;
+    const refreshLivePlayers = () => fetch(`${API}/api/vine/games/now-playing`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+      .then((data) => { if (active) setLivePlayers(data.players || []); })
+      .catch(() => {});
+    void refreshLivePlayers();
+    const interval = window.setInterval(refreshLivePlayers, 15000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [token, revision]);
   useEffect(() => {
     const controller = new AbortController();
     setStatus('loading'); setError('');
@@ -40,8 +51,14 @@ export default function VineRecentPlayers({ token, onOpenGame }) {
   const playerCount = new Set(entries.map((entry) => entry.username)).size;
   const gameCount = new Set(entries.map((entry) => entry.game)).size;
   const availableGames = Object.entries(GAMES).filter(([key]) => entries.some((entry) => entry.game === key));
+  const liveRows = livePlayers.map((player) => {
+    const [icon, gameName] = GAMES[player.game] || ['🎮', 'Vine Games'];
+    const avatar = player.avatar_url ? (/^https?:\/\//i.test(player.avatar_url) ? player.avatar_url : `${API}${player.avatar_url.startsWith('/') ? '' : '/'}${player.avatar_url}`) : '';
+    return <li key={player.user_id}><Link to={`/vine/u/${encodeURIComponent(player.username)}`} className="vine-recent-player"><span className="vine-recent-avatar">{avatar ? <img src={avatar} alt="" /> : (player.display_name || player.username || '?').charAt(0).toUpperCase()}</span><span><span className="vine-games-player-name"><strong>{player.display_name || player.username}</strong><VineGamesVerifiedBadge player={player} /></span><small>@{player.username}</small></span></Link><div className="vine-live-game"><span aria-hidden="true">{icon}</span><span><strong>Playing {gameName}</strong><small>{player.level ? `Level ${player.level} · ` : ''}<i /> LIVE NOW</small></span></div></li>;
+  });
   return <section className="vine-recent-plays" aria-labelledby="vine-recent-plays-title">
     <div className="vine-recent-plays-header"><div><span>AROUND THE ARCADE</span><h2 id="vine-recent-plays-title">Recent players 🌿</h2><p>See who’s been playing, one game at a time.</p></div><button type="button" onClick={() => setRevision((value) => value + 1)} disabled={status === 'loading' || status === 'more'}>↻ Refresh</button></div>
+    {liveRows.length > 0 && <section className="vine-live-now" aria-label="Players in the arcade right now"><div><span className="vine-live-pulse" /> LIVE IN THE ARCADE <small>{liveRows.length} playing</small></div><ol>{liveRows}</ol></section>}
     {status === 'loading' ? <p role="status">Loading recent players…</p> : status === 'error' ? <p role="status">{error} <button type="button" className="vine-recent-retry" onClick={() => setRevision((value) => value + 1)}>Try again</button></p> : entries.length === 0 ? <p className="vine-recent-empty">No visible plays recorded yet. Open a solo game, then return here and refresh.</p> : <>
       <div className="vine-recent-toolbar">
         <p className="vine-recent-summary"><strong>{playerCount}</strong> {playerCount === 1 ? 'player' : 'players'} · <strong>{gameCount}</strong> {gameCount === 1 ? 'game' : 'games'} <span>in loaded activity</span></p>

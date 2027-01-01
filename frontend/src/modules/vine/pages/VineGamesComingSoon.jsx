@@ -17,6 +17,7 @@ import VineMultiplayer from "../games/VineMultiplayer";
 import VineRecentPlayers from "../games/VineRecentPlayers";
 import { GardenBuilder, FruitSlice, VineStack, VineHoops, VineBlocks } from "../games/VineArcadeGames";
 import { getFruitSliceCheckpoint } from "../games/fruitSliceLevels";
+import menuLoop from "../../../../../Looping sound for menu.mp3";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const WORDS = ["APPLE", "BLOOM", "BRAVE", "BREAD", "BRICK", "CLOUD", "DANCE", "DREAM", "EARTH", "FIELD", "FLAME", "FRESH", "FRUIT", "GAMES", "GRACE", "GRASS", "GREEN", "GROVE", "HAPPY", "HEART", "HOUSE", "LIGHT", "MANGO", "MUSIC", "OCEAN", "PEACE", "PLANT", "RIVER", "SHINE", "SMILE", "SPACE", "SPARK", "STARS", "STORY", "SWEET", "TABLE", "TIGER", "TRAIN", "WATER", "WORLD"];
@@ -75,8 +76,12 @@ export default function VineGames() {
   const [player, setPlayer] = useState(() => getVineUser() || {});
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [game, setGame] = useState("");
+  const [menuSoundOn, setMenuSoundOn] = useState(() => {
+    try { return localStorage.getItem("vine_menu_sound") !== "off"; } catch { return true; }
+  });
+  const menuAudio = useRef(null);
   const [comingSoonOpen, setComingSoonOpen] = useState(false);
-  const [tab, setTab] = useState(() => { const params = new URLSearchParams(window.location.search); return params.get('shop') === '1' ? 'shop' : params.get('multiplayer') === '1' ? 'multiplayer' : 'solo'; });
+  const [tab, setTab] = useState(() => { const params = new URLSearchParams(window.location.search); return params.get('shop') === '1' ? 'shop' : params.get('multiplayer') === '1' ? 'multiplayer' : params.get('settings') === '1' ? 'settings' : 'solo'; });
   const [progress, setProgress] = useState(null);
   const [notice, setNotice] = useState("");
   const [recentPlayError, setRecentPlayError] = useState(false);
@@ -111,6 +116,59 @@ export default function VineGames() {
   });
   if (!runnerSounds.current) runnerSounds.current = createRunnerSounds();
   useEffect(() => { const sounds = runnerSounds.current; return () => sounds.close(); }, []);
+  useEffect(() => {
+    const audio = new Audio(menuLoop);
+    audio.loop = true;
+    audio.preload = "auto";
+    audio.volume = 0.1;
+    menuAudio.current = audio;
+    return () => {
+      audio.pause();
+      audio.currentTime = 0;
+      menuAudio.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const audio = menuAudio.current;
+    if (!audio) return undefined;
+    if (menuSoundOn && !game) audio.play().catch(() => {});
+    else audio.pause();
+    return undefined;
+  }, [menuSoundOn, game]);
+  useEffect(() => {
+    const resumeMenuAudio = () => {
+      const audio = menuAudio.current;
+      if (menuSoundOn && !game && audio?.paused) audio.play().catch(() => {});
+    };
+    window.addEventListener('pointerdown', resumeMenuAudio, { passive: true });
+    window.addEventListener('keydown', resumeMenuAudio);
+    return () => {
+      window.removeEventListener('pointerdown', resumeMenuAudio);
+      window.removeEventListener('keydown', resumeMenuAudio);
+    };
+  }, [menuSoundOn, game]);
+  useEffect(() => {
+    const sounds = runnerSounds.current;
+    let played = false;
+    let settled = false;
+    const playWelcome = () => {
+      if (played || settled) return;
+      Promise.resolve(sounds.unlock()).then(() => {
+        if (played || settled) return;
+        played = true;
+        sounds.play('arcadeWelcome');
+      }).catch(() => {});
+    };
+    const onFirstGesture = () => playWelcome();
+    window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', onFirstGesture, { once: true });
+    playWelcome();
+    return () => {
+      settled = true;
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+  }, []);
   const token = localStorage.getItem("vine_token");
   const username = player.username || "";
   const points = useGamePoints({ token, username, progress, onSaved: () => setLeaderboardRevision((value) => value + 1) });
@@ -130,6 +188,12 @@ export default function VineGames() {
     if (new URLSearchParams(location.search).get('shop') === '1') { setRunning(false); setGame(''); setTab('shop'); }
   }, [location.key, location.search]);
   const openShop = () => { setRunning(false); setGame(''); setTab('shop'); };
+  const openSettings = () => { setRunning(false); setGame(''); setTab('settings'); };
+  const toggleMenuSound = () => {
+    const next = !menuSoundOn;
+    setMenuSoundOn(next);
+    try { localStorage.setItem('vine_menu_sound', next ? 'on' : 'off'); } catch { /* Keep the preference for this visit. */ }
+  };
   const requestKnife = async (action, requestId) => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12000);
@@ -365,20 +429,21 @@ export default function VineGames() {
         <span>YOUR LITTLE ARCADE</span>
         <h1>Welcome to <br />Vine Games<span aria-hidden="true"> 🌿</span></h1>
         <p>Solo games and friendly challenges, all in one corner of Vine.</p>
+        <button type="button" className="vine-menu-sound" onClick={toggleMenuSound} aria-pressed={menuSoundOn}>{menuSoundOn ? '🔊 Arcade ambience on' : '🔇 Arcade ambience off'}</button>
         <details className="vine-games-level-info"><summary>How do stars work?</summary><p>Earn 2 progress points per Vine Word win; 1 per completed Memory Garden, Word Scramble, or Vine Warfare level; 1 per 10 Garden Builder points; and 1 for every 100 points in your Runner and Merge best scores. Stars unlock at 5, 15, 35, 65, and 100 progress points.</p></details>
       </div>
       <p className="vine-leaderboard-note">Every game contributes to your lifetime arcade points. Scoring actions count during play, including unfinished rounds. Multiplayer adds the scores you earn on your turns.</p>
       <details className="vine-games-level-help"><summary>How leaderboard points work</summary><p>Fruit Slice, Runner, Merge, Hoops, and Blocks add the points you earn during play. Memory Garden adds one point per matched pair. Vine Word adds one point per newly found correct letter position each day. Word Scramble adds one point per letter in a solved word. Warfare adds one point per dodged bullet. Garden Builder adds one point for planting, watering, or growing, and ten for harvesting. Multiplayer adds your match scores. Existing saved progress gives you a starting balance.</p></details>
       {points.status && <p className="vine-leaderboard-note" role="status">{points.status}</p>}
       {(notice || recentPlayError) && <div className="vine-games-notice" role="status">{notice && <div>{notice} <button disabled={saving} onClick={() => pendingSave ? save(pendingSave) : load().then(() => setNotice("")).catch((error) => setNotice(error.message))}>Retry</button></div>}{recentPlayError && <div>Couldn’t add that play to Recent players. Your game can still be played and its progress saved.</div>}</div>}
-      <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}>Solo games</button><button role="tab" aria-selected={tab === 'multiplayer'} disabled aria-label="Multiplayer — Coming soon">Multiplayer <small>Coming soon</small></button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}>Recent players</button><button role="tab" aria-selected={tab === 'shop'} onClick={openShop}>Vine Shop</button><button role="tab" aria-selected={tab === 'rewards'} onClick={() => { setRunning(false); setGame(''); setTab('rewards'); }} className="vine-rewards-tab">Vine Rewards{(wallet?.rewards?.unopenedCount || 0) > 0 && <span className="vine-rewards-count" aria-label={`${wallet.rewards.unopenedCount} unopened crates`}>{wallet.rewards.unopenedCount > 99 ? '99+' : wallet.rewards.unopenedCount}</span>}</button></div>
-      {tab === 'multiplayer' ? <section className="vine-multiplayer-coming"><span aria-hidden="true">🏹</span><h2>Multiplayer is coming soon</h2><p>We’re tuning the challenges before opening the lobby again.</p></section> : tab === 'recent' ? <VineRecentPlayers token={token} onOpenGame={openRecentGame} /> : tab !== 'solo' ? null : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-library">
+      <div className="vine-games-tabs" role="tablist" aria-label="Game modes"><button role="tab" aria-selected={tab === 'solo'} onClick={() => { setTab('solo'); setGame(''); }}><span className="vine-tab-icon" aria-hidden="true">🎮</span><span>Solo games</span></button><button role="tab" aria-selected={tab === 'multiplayer'} disabled aria-label="Multiplayer — Coming soon"><span className="vine-tab-icon" aria-hidden="true">👥</span><span>Multiplayer</span><small>Coming soon</small></button><button role="tab" aria-selected={tab === 'recent'} onClick={() => { setRunning(false); setGame(''); setTab('recent'); }}><span className="vine-tab-icon" aria-hidden="true">🟢</span><span>Recent players</span></button><button role="tab" aria-selected={tab === 'shop'} onClick={openShop}><span className="vine-tab-icon" aria-hidden="true">🛍️</span><span>Vine Shop</span></button><button role="tab" aria-selected={tab === 'rewards'} onClick={() => { setRunning(false); setGame(''); setTab('rewards'); }} className="vine-rewards-tab"><span className="vine-tab-icon" aria-hidden="true">🎁</span><span>Vine Rewards</span>{(wallet?.rewards?.unopenedCount || 0) > 0 && <span className="vine-rewards-count" aria-label={`${wallet.rewards.unopenedCount} unopened crates`}>{wallet.rewards.unopenedCount > 99 ? '99+' : wallet.rewards.unopenedCount}</span>}</button><button role="tab" aria-selected={tab === 'settings'} onClick={openSettings}><span className="vine-tab-icon" aria-hidden="true">⚙️</span><span>Settings</span></button></div>
+      {tab === 'multiplayer' ? <section className="vine-multiplayer-coming"><span aria-hidden="true">🏹</span><h2>Multiplayer is coming soon</h2><p>We’re tuning the challenges before opening the lobby again.</p></section> : tab === 'recent' ? <VineRecentPlayers token={token} onOpenGame={openRecentGame} /> : tab === 'settings' ? <section className="vine-games-settings" aria-labelledby="vine-games-settings-title"><div className="vine-settings-heading"><span aria-hidden="true">⚙️</span><div><small>ARCADE CONTROLS</small><h2 id="vine-games-settings-title">Settings</h2><p>Shape how Vine Games feels while you browse and play.</p></div></div><section className="vine-settings-section" aria-labelledby="vine-general-settings-title"><div><small>GENERAL</small><h3 id="vine-general-settings-title">General</h3><p>Control the background ambience that plays across the arcade menus, shop, inventory, and rewards.</p></div><button type="button" className="vine-settings-toggle" role="switch" aria-checked={menuSoundOn} onClick={toggleMenuSound}><span><strong>Background ambience</strong><small>{menuSoundOn ? 'Music is playing while you browse' : 'Muted while you browse'}</small></span><b>{menuSoundOn ? 'On' : 'Off'}</b></button></section><section className="vine-settings-coming"><span aria-hidden="true">✨</span><div><strong>More controls are coming</strong><p>Sound effects, reduced motion, and other arcade preferences can live here next.</p></div></section></section> : tab !== 'solo' ? null : !progress ? <p className="vine-games-loading">Loading your games…</p> : !game ? <div className="vine-games-library">
         <h2 className="vine-games-library-title">Play now</h2>
         <div className="vine-games-grid">
+        <button className="vine-game-card slice" onClick={() => { recordGamePlay('slice'); setGame('slice'); }}><span>🍉</span><small>SLICE & DODGE</small><strong>Fruit Slice</strong><p>Slice fruit and level up.</p><b>Level {getFruitSliceCheckpoint(progress).level} · Best: {progress.arcade?.slice?.best || 0} →</b></button>
         <button className="vine-game-card memory" onClick={() => startMemory(progress.memory_level)}><span>🌼</span><small>MATCH & GROW</small><strong>Memory Garden</strong><p>Find the pairs and grow through levels.</p><b>Level {progress.memory_level} →</b></button>
         <button className="vine-game-card runner" onClick={startRunner}><span>🏃</span><small>ONE-TAP ARCADE</small><strong>Vine Runner</strong><p>Jump the obstacles and beat your best.</p><b>Best: {progress.runner_best} →</b></button>
         <button className="vine-game-card garden" onClick={() => { recordGamePlay('garden'); setGame('garden'); }}><span>🌱</span><small>PLANT & GROW</small><strong>Garden Builder</strong><p>Grow flowers and earn garden points.</p><b>{progress.arcade?.garden?.best || 0} points →</b></button>
-        <button className="vine-game-card slice" onClick={() => { recordGamePlay('slice'); setGame('slice'); }}><span>🍉</span><small>SLICE & DODGE</small><strong>Fruit Slice</strong><p>Slice fruit and level up.</p><b>Level {getFruitSliceCheckpoint(progress).level} · Best: {progress.arcade?.slice?.best || 0} →</b></button>
         </div>
         <details className="vine-games-coming-soon" open={comingSoonOpen} onToggle={(event) => setComingSoonOpen(event.currentTarget.open)}>
           <summary>Coming soon <span>{COMING_SOON_GAMES.length} games · {comingSoonOpen ? 'Tap to collapse' : 'Tap to expand'}</span></summary>

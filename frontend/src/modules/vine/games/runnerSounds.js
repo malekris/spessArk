@@ -3,13 +3,14 @@ export function createRunnerSounds() {
   let context = null;
   let enabled = true;
   const unlock = () => {
-    if (!enabled) return;
+    if (!enabled) return Promise.resolve();
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
+      if (!AudioContext) return Promise.resolve();
       if (!context || context.state === 'closed') context = new AudioContext();
-      if (context.state === 'suspended') void context.resume().catch(() => {});
+      if (context.state === 'suspended') return context.resume().catch(() => {});
     } catch { /* Sound is optional; gameplay must still work. */ }
+    return Promise.resolve();
   };
   const play = (effect) => {
     if (!enabled || !context || context.state !== 'running') return;
@@ -21,6 +22,11 @@ export function createRunnerSounds() {
           { frequency: 523, end: 523, delay: 0, duration: .11, type: 'triangle' },
           { frequency: 659, end: 659, delay: .11, duration: .11, type: 'triangle' },
           { frequency: 784, end: 784, delay: .22, duration: .18, type: 'triangle' },
+        ],
+        arcadeWelcome: [
+          { frequency: 523, end: 523, delay: 0, duration: .12, type: 'sine' },
+          { frequency: 659, end: 659, delay: .12, duration: .12, type: 'sine' },
+          { frequency: 784, end: 1047, delay: .24, duration: .24, type: 'triangle' },
         ],
         crateOpen: [
           { frequency: 392, end: 523, delay: 0, duration: .1, type: 'triangle' },

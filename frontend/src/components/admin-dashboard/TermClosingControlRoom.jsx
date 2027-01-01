@@ -18,11 +18,13 @@ export default function TermClosingControlRoom({
   loading = false,
   onOpenSection,
   onOpenAccounts,
+  expectedArchiveCount = 0,
 }) {
   const accounts = operations?.accounts;
   const archives = Array.isArray(operations?.archives) ? operations.archives : [];
   const termNumber = getTermNumber(term);
   const archiveGapCount = countRequiredArchiveGaps(archives, term);
+  const archiveMissingShelfCount = Math.max(0, expectedArchiveCount - archives.length);
   const assessmentTotal = Number(assessmentCompliance?.oLevelTotal || 0) +
     Number(assessmentCompliance?.aLevelTotal || 0);
   const assessmentPending = Number(assessmentCompliance?.oLevelPending || 0) +
@@ -32,7 +34,7 @@ export default function TermClosingControlRoom({
   const accountsTotal = Number(accounts?.summary?.total_learners || 0);
   const accountsUntouched = Number(accounts?.summary?.untouched_learners || 0);
   const calendarReady = Boolean(accounts?.current_period?.readiness?.ready);
-  const archivesReady = archives.length >= 8 && archiveGapCount === 0;
+  const archivesReady = expectedArchiveCount > 0 && archiveMissingShelfCount === 0 && archiveGapCount === 0;
 
   const baseChecks = [
     {
@@ -77,7 +79,7 @@ export default function TermClosingControlRoom({
       status: archivesReady ? "ready" : "blocked",
       detail: archivesReady
         ? `Every O-Level stream has the required archive periods through ${term}.`
-        : `${archiveGapCount || 8} streams still have required report archive gaps.`,
+        : `${archiveGapCount + archiveMissingShelfCount} streams still have required report archive gaps.`,
       action: "Open library",
       onClick: () => onOpenSection?.("Forever Library"),
     },

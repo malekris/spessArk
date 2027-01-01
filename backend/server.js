@@ -1302,15 +1302,12 @@ const SCHOOL_CALENDAR_ENTRY_DEFINITIONS = [
 ];
 
 const DEFAULT_SCHOOL_CALENDAR = {
-  academicYear: "2026",
-  entries: [
-    { key: "term1", from: "2026-02-10", to: "2026-05-01" },
-    { key: "holiday1", from: "2026-05-02", to: "2026-05-24" },
-    { key: "term2", from: "2026-05-25", to: "2026-08-21" },
-    { key: "holiday2", from: "2026-08-22", to: "2026-09-13" },
-    { key: "term3", from: "2026-09-14", to: "2026-12-04" },
-    { key: "holiday3", from: "2026-12-05", to: "2027-01-31" },
-  ],
+  academicYear: String(new Date().getFullYear()),
+  entries: SCHOOL_CALENDAR_ENTRY_DEFINITIONS.map((entry) => ({
+    key: entry.key,
+    from: "",
+    to: "",
+  })),
 };
 
 const normalizeCalendarDate = (value) => {

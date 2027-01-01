@@ -2451,6 +2451,51 @@
   color: #dcfce7;
 }
 
+.calendar-save-confirmation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  border-radius: 0.75rem;
+  background: rgba(6, 78, 59, 0.3);
+  color: #d1fae5;
+}
+
+.calendar-save-confirmation-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: #10b981;
+  color: #042f2e;
+  font-weight: 900;
+}
+
+.calendar-save-confirmation strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.calendar-save-confirmation p {
+  margin: 0.2rem 0 0;
+  color: #a7f3d0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.calendar-save-confirmation-dismiss {
+  border: 0;
+  background: transparent;
+  color: #a7f3d0;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 /* Panel grid: form + table */
 .panel-grid {
   display: grid;

@@ -98,6 +98,9 @@ const S1_S2_PRESELECT_OPTIONALS = [
 ];
 const CLASS_SORT_ORDER = ["S1", "S2", "S3", "S4"];
 const STREAM_SORT_ORDER = ["North", "South"];
+const O_LEVEL_ARCHIVE_SCOPES = CLASS_SORT_ORDER.flatMap((classLevel) =>
+  STREAM_SORT_ORDER.map((stream) => ({ classLevel, stream }))
+);
 const O_LEVEL_AOI_OPTIONS = [
   { value: "AOI1", label: "AOI 1" },
   { value: "AOI2", label: "AOI 2" },
@@ -907,7 +910,10 @@ export default function AdminDashboard() {
     }
   };
 
-  const fetchDashboardYearOptions = async (currentYear = dashboardOperationalYear) => {
+  const fetchDashboardYearOptions = async (
+    currentYear = dashboardOperationalYear,
+    { preferYear = false } = {}
+  ) => {
     try {
       const data = await adminFetch("/api/admin/reports/dashboard-years");
       const rows = Array.isArray(data?.years) ? data.years : [];
@@ -915,7 +921,7 @@ export default function AdminDashboard() {
 
       const normalizedCurrentYear = String(data?.currentAcademicYear || currentYear || "");
       setSelectedDashboardYear((prev) => {
-        if (dashboardYearFollowsLive) return normalizedCurrentYear;
+        if (preferYear || dashboardYearFollowsLive) return normalizedCurrentYear;
         if (prev && rows.some((row) => String(row.value) === String(prev))) return prev;
         return normalizedCurrentYear;
       });
@@ -929,7 +935,7 @@ export default function AdminDashboard() {
         },
       ]);
       setSelectedDashboardYear((prev) => {
-        if (dashboardYearFollowsLive) return String(currentYear);
+        if (preferYear || dashboardYearFollowsLive) return String(currentYear);
         return prev || String(currentYear);
       });
     }
@@ -973,13 +979,11 @@ export default function AdminDashboard() {
     }
   };
 
-  const fetchAdminOperations = async () => {
+  const fetchAdminOperations = async (operationalYear = dashboardOperationalYear) => {
     setAdminOperationsLoading(true);
     setAdminOperationsError("");
 
-    const archiveScopes = CLASS_SORT_ORDER.flatMap((classLevel) =>
-      STREAM_SORT_ORDER.map((stream) => ({ classLevel, stream }))
-    );
+    const archiveScopes = O_LEVEL_ARCHIVE_SCOPES;
 
     try {
       const results = await Promise.allSettled([
@@ -987,7 +991,7 @@ export default function AdminDashboard() {
         adminFetch("/api/admin/parents/overview"),
         ...archiveScopes.map(({ classLevel, stream }) => {
           const params = new URLSearchParams({
-            year: String(dashboardOperationalYear),
+            year: String(operationalYear),
             classLevel,
             stream,
           });
@@ -2418,6 +2422,16 @@ export default function AdminDashboard() {
 
       const normalized = normalizeSchoolCalendar(saved);
       setSchoolCalendarForm(normalized);
+      const nextYear = Number(normalized.academicYear);
+      if (Number.isInteger(nextYear) && nextYear > 0) {
+        setDashboardYearFollowsLive(true);
+        setSelectedDashboardYear(String(nextYear));
+        await Promise.allSettled([
+          fetchDashboardYearOptions(nextYear, { preferYear: true }),
+          fetchDashboardSnapshot(nextYear),
+          fetchAdminOperations(nextYear),
+        ]);
+      }
       setSchoolCalendarNotice(
         "School calendar updated. Teacher dashboards will now use these term and holiday dates."
       );
@@ -3796,7 +3810,8 @@ export default function AdminDashboard() {
     const archiveRows = Array.isArray(adminOperations.archives) ? adminOperations.archives : [];
     const archiveGaps = adminOperationsLoading
       ? 0
-      : countRequiredArchiveGaps(archiveRows, dashboardOperationalTerm) + Math.max(0, 8 - archiveRows.length);
+      : countRequiredArchiveGaps(archiveRows, dashboardOperationalTerm) +
+        Math.max(0, O_LEVEL_ARCHIVE_SCOPES.length - archiveRows.length);
     const accountsUntouched = Number(adminOperations.accounts?.summary?.untouched_learners || 0);
     const parentApprovals = Number(adminOperations.parents?.counts?.pending || 0);
     const calendarWarnings = adminOperations.accounts?.current_period?.readiness?.warnings?.length || 0;
@@ -3934,7 +3949,8 @@ export default function AdminDashboard() {
       const archiveRows = Array.isArray(adminOperations.archives) ? adminOperations.archives : [];
       const archiveGaps = adminOperationsLoading
         ? 0
-        : countRequiredArchiveGaps(archiveRows, dashboardOperationalTerm) + Math.max(0, 8 - archiveRows.length);
+        : countRequiredArchiveGaps(archiveRows, dashboardOperationalTerm) +
+          Math.max(0, O_LEVEL_ARCHIVE_SCOPES.length - archiveRows.length);
 
       return (
         <section className="panel">
@@ -5512,15 +5528,20 @@ export default function AdminDashboard() {
             <div className="panel-alert panel-alert-error">{schoolCalendarError}</div>
           )}
           {schoolCalendarNotice && (
-            <div
-              className="panel-alert"
-              style={{
-                background: "rgba(56, 189, 248, 0.1)",
-                border: "1px solid rgba(56, 189, 248, 0.28)",
-                color: "#bae6fd",
-              }}
-            >
-              {schoolCalendarNotice}
+            <div className="calendar-save-confirmation" role="status">
+              <span className="calendar-save-confirmation-mark" aria-hidden="true">✓</span>
+              <div>
+                <strong>Calendar saved successfully</strong>
+                <p>{schoolCalendarNotice}</p>
+              </div>
+              <button
+                type="button"
+                className="calendar-save-confirmation-dismiss"
+                onClick={() => setSchoolCalendarNotice("")}
+                aria-label="Dismiss calendar save confirmation"
+              >
+                ×
+              </button>
             </div>
           )}
 
@@ -5549,7 +5570,7 @@ export default function AdminDashboard() {
                   <input
                     value={schoolCalendarForm.academicYear}
                     onChange={(e) => handleSchoolCalendarAcademicYearChange(e.target.value)}
-                    placeholder="2026"
+                    placeholder="YYYY"
                   />
                 </div>
 
@@ -6014,6 +6035,7 @@ export default function AdminDashboard() {
         onRefresh={fetchAdminOperations}
         onOpenSection={setActiveSection}
         onOpenAccounts={() => navigate("/ark/accounts")}
+        expectedArchiveCount={O_LEVEL_ARCHIVE_SCOPES.length}
       />
       <TermClosingControlRoom
         term={dashboardOperationalTerm}
@@ -6024,6 +6046,7 @@ export default function AdminDashboard() {
         loading={adminOperationsLoading}
         onOpenSection={setActiveSection}
         onOpenAccounts={() => navigate("/ark/accounts")}
+        expectedArchiveCount={O_LEVEL_ARCHIVE_SCOPES.length}
       />
     </>
   )}

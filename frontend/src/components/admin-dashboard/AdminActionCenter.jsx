@@ -14,12 +14,13 @@ export default function AdminActionCenter({
   onOpenSection,
   onOpenAccounts,
   onRefresh,
+  expectedArchiveCount = 0,
 }) {
   const accounts = operations?.accounts;
   const parents = operations?.parents;
   const archives = Array.isArray(operations?.archives) ? operations.archives : [];
   const archiveGapCount = countRequiredArchiveGaps(archives, term);
-  const archiveIssueCount = archiveGapCount + Math.max(0, 8 - archives.length);
+  const archiveIssueCount = archiveGapCount + Math.max(0, expectedArchiveCount - archives.length);
   const assessmentPending = Number(assessmentCompliance?.oLevelPending || 0) +
     Number(assessmentCompliance?.aLevelPending || 0);
   const incompleteLearners = Number(reportReadiness?.combined?.incompleteLearners || 0);
@@ -95,7 +96,7 @@ export default function AdminActionCenter({
           ? `${archiveIssueCount} streams have report archive gaps`
           : "Required report archives are preserved",
       detail: loading && !archives.length
-        ? "Checking all eight O-Level class and stream shelves."
+        ? `Checking all ${expectedArchiveCount || "configured"} O-Level class and stream shelves.`
         : archiveIssueCount > 0
         ? `Forever Library is missing one or more required ${term} periods for these streams.`
         : `Required archive periods through ${term} are present for all O-Level streams.`,

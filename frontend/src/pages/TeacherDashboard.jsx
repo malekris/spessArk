@@ -2001,6 +2001,92 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
     letterSpacing: "0.08em",
   };
 
+  const selectTeacherAssignment = (assignment, isAlevel = false) => {
+    const derivedClass = isAlevel
+      ? assignment.class_level || assignment.stream?.split(" ")[0] || "A-Level"
+      : assignment.class_level;
+    const selected = { ...assignment, class_level: derivedClass, isAlevel };
+
+    setStudents([]);
+    setStudentMarks({});
+    setInitialStudentMarks({});
+    setStudentStatus({});
+    setSelectedAssignment(selected);
+    setMarksSavedSummary(null);
+    setRecentActivity((previous) => ({
+      ...previous,
+      assignment: {
+        assignmentLabel: getAssignmentDisplayLabel(selected),
+        stream: selected.stream,
+        classLevel: selected.class_level,
+        level: isAlevel ? "A-Level" : "O-Level",
+        openedAt: new Date().toISOString(),
+      },
+    }));
+  };
+
+  const renderMobileTableScoreField = (student, column) => {
+    const status = studentStatus[student.id]?.[column] ?? "Present";
+    const value = studentMarks[student.id]?.[column];
+    const errorKey = `${student.id}_${column}`;
+    const limits = getScoreConstraints(selectedAssignment?.isAlevel === true, column);
+    const isFocused = activeFocusColumn === column;
+
+    return (
+      <div
+        key={column}
+        className={`teacher-mobile-score-field${isFocused ? " is-focused" : ""}${status === "Missed" ? " is-missed" : ""}`}
+      >
+        <button
+          type="button"
+          className="teacher-mobile-score-column"
+          aria-pressed={isFocused}
+          onClick={() => setFocusedColumn(column)}
+        >
+          {formatColumnLabel(column)}
+          {isFocused && <span>Focus</span>}
+        </button>
+        <div
+          className="teacher-mobile-score-status-toggle"
+          role="group"
+          aria-label={`${student.name} ${formatColumnLabel(column)} attendance status`}
+        >
+          {[
+            { value: "Present", label: "Present" },
+            { value: "Missed", label: "Missed" },
+          ].map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`teacher-mobile-score-status-button${status === option.value ? " is-active" : ""}${option.value === "Missed" ? " is-missed" : ""}`}
+              aria-pressed={status === option.value}
+              onClick={() => {
+                setFocusedColumn(column);
+                setAOIStatus(student.id, column, option.value);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <input
+          className={`teacher-mobile-score-input${markErrors[errorKey] ? " is-invalid" : ""}`}
+          type="number"
+          min={limits.min}
+          max={limits.max}
+          step={limits.step}
+          disabled={status === "Missed"}
+          value={value === undefined || value === null || value === "Missed" ? "" : value}
+          onFocus={() => setFocusedColumn(column)}
+          onChange={(e) => setAOIScore(student.id, column, e.target.value)}
+          aria-label={`${student.name} ${formatColumnLabel(column)} score`}
+          placeholder="Score"
+        />
+        {markErrors[errorKey] && <div className="teacher-mobile-score-error">{markErrors[errorKey]}</div>}
+      </div>
+    );
+  };
+
   useEffect(() => {
     if (!selectedAssignment) {
       setFocusedColumn(null);
@@ -2044,40 +2130,47 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
         onRetry={() => retryTeacherConnection()}
       />
       <TeacherLoginNotice apiBase={API_BASE} request={fetchWithTeacherAuth} />
-      {isPortrait && <div className="panel-alert">📱 Rotate your phone for better mark entry</div>}
+      {isPortrait && isMobileTable && (
+        <div className="teacher-mobile-orientation-note">
+          Quick Entry is optimized for portrait mode.
+        </div>
+      )}
       <header
-  style={{
-    position: "relative",
-    height: "auto", // Changed to auto to accommodate wrapping on mobile
-    minHeight: "220px",
-    backgroundImage: "url(/weasel.jpg)",
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-    overflow: "hidden",
-  }}
->
-  {/* Overlay */}
-  <div
-    style={{
-      position: "absolute",
-      inset: 0,
-      background: "linear-gradient(to bottom, rgba(0,0,0,0.4), rgba(15,23,42,1))",
-    }}
-  />
+        className="teacher-hero-header"
+        style={{
+          position: "relative",
+          height: "auto", // Changed to auto to accommodate wrapping on mobile
+          minHeight: "220px",
+          backgroundImage: "url(/weasel.jpg)",
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          overflow: "hidden",
+        }}
+      >
+        {/* Overlay */}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(to bottom, rgba(0,0,0,0.4), rgba(15,23,42,1))",
+          }}
+        />
 
-  {/* Content */}
-  <div
-    style={{
-      position: "relative",
-      zIndex: 2,
-      padding: "1.5rem 1.5rem", // Slightly tighter for mobile
-      display: "flex",
-      flexDirection: "column",
-      gap: "2rem",
-    }}
-  >
+        {/* Content */}
+        <div
+          className="teacher-hero-content"
+          style={{
+            position: "relative",
+            zIndex: 2,
+            padding: "1.5rem 1.5rem", // Slightly tighter for mobile
+            display: "flex",
+            flexDirection: "column",
+            gap: "2rem",
+          }}
+        >
     {/* Top Bar */}
     <div
+      className="teacher-hero-topbar"
       style={{
         display: "flex",
         alignItems: "center",
@@ -2095,6 +2188,7 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
 
       {/* Right Buttons (The Pill Container) */}
       <div
+        className="teacher-hero-actions"
         style={{
           display: "flex",
           gap: "0.6rem",
@@ -2106,6 +2200,7 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
         }}
       >
         <button
+          className="teacher-settings-button"
           onClick={() => {
             setSettingsNotice("");
             setPasswordError("");
@@ -2136,6 +2231,7 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
 
         <button
           type="button"
+          className="teacher-help-button"
           onClick={() => setShowHelpModal(true)}
           style={{
             ...topPillButtonBase,
@@ -2156,7 +2252,7 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
           <span>Help</span>
         </button>
 
-        <button className="nav-logout" onClick={handleLogout} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+        <button className="nav-logout teacher-logout-button" onClick={handleLogout} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
           Logout
         </button>
       </div>
@@ -2164,18 +2260,19 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
 
     {/* Hero Text */}
     <div style={{ marginTop: "auto" }}>
-      <h1 style={{ fontSize: "1.8rem", fontWeight: "900", marginBottom: "0.4rem", color: "#fff" }}>
+      <h1 className="teacher-hero-heading" style={{ fontSize: "1.8rem", fontWeight: "900", marginBottom: "0.4rem", color: "#fff" }}>
         Teacher Dashboard
       </h1>
-      <p style={{ color: "#94a3b8", maxWidth: "500px", fontSize: "0.9rem", lineHeight: "1.5" }}>
+      <p className="teacher-hero-subtitle" style={{ color: "#94a3b8", maxWidth: "500px", fontSize: "0.9rem", lineHeight: "1.5" }}>
         Manage marks and learners with precision.
       </p>
     </div>
   </div>
 </header>
 
-      <main className="admin-main" style={{ paddingBottom: selectedAssignment && isMobileTable ? "7.5rem" : undefined }}>
+      <main className="admin-main teacher-main" style={{ paddingBottom: selectedAssignment && isMobileTable ? "7.5rem" : undefined }}>
         <section
+          className="teacher-calendar-context"
           style={{
             marginBottom: "1rem",
             padding: "0.9rem 1rem",
@@ -2283,7 +2380,87 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
           {teacher && <h2>👋 Hello Teacher {teacher.name}</h2>}
         </section>
 
+        <section className="teacher-mobile-assignment-hub">
+          <div className="teacher-mobile-assignment-head">
+            <div>
+              <span className="teacher-mobile-eyebrow">Marks work queue</span>
+              <h2>Choose an assignment</h2>
+              <p>Open a class, then enter marks learner by learner.</p>
+            </div>
+            <span className="teacher-mobile-assignment-count">{totalAssignmentsCount}</span>
+          </div>
+
+          <label className="teacher-mobile-search-field">
+            <span>Find class, stream, subject or paper</span>
+            <input
+              type="search"
+              value={assignmentSearch}
+              onChange={(e) => setAssignmentSearch(e.target.value)}
+              placeholder="Search assignments"
+              aria-label="Search assignments"
+            />
+          </label>
+
+          <div className="teacher-mobile-assignment-summary">
+            <span>{visibleAssignmentsCount} shown</span>
+            {assignmentStatusesLoading && <span>Syncing statuses…</span>}
+          </div>
+
+          <div className="teacher-mobile-assignment-list">
+            {[
+              ...filteredAssignments.map((assignment) => ({
+                ...assignment,
+                isAlevel: false,
+                mobileKey: `ol-${assignment.id}`,
+                levelLabel: "O-Level",
+                paperLabel: "Single",
+              })),
+              ...filteredALevelAssignments.map((assignment) => ({
+                ...assignment,
+                class_level: assignment.class_level || assignment.stream?.split(" ")[0] || "A-Level",
+                isAlevel: true,
+                mobileKey: `al-${assignment.id}`,
+                levelLabel: "A-Level",
+                paperLabel: assignment.paper_label || "Single",
+              })),
+            ].map((assignment) => {
+              const status = assignmentStatuses[assignment.mobileKey];
+              const selected = selectedAssignmentRowKey === assignment.mobileKey;
+              return (
+                <button
+                  key={assignment.mobileKey}
+                  type="button"
+                  className={`teacher-mobile-assignment ${selected ? "is-selected" : ""}`}
+                  onClick={() => selectTeacherAssignment(assignment, assignment.isAlevel)}
+                >
+                  <span className={`teacher-mobile-assignment-level ${assignment.isAlevel ? "is-alevel" : ""}`}>
+                    {assignment.levelLabel}
+                  </span>
+                  <span className="teacher-mobile-assignment-copy">
+                    <strong>{getAssignmentDisplayLabel(assignment)}</strong>
+                    <small>
+                      {assignment.class_level} • {assignment.stream} • {assignment.paperLabel}
+                    </small>
+                  </span>
+                  <span
+                    className="teacher-mobile-assignment-status"
+                    style={status?.tone || undefined}
+                  >
+                    {status?.label || "Ready"}
+                  </span>
+                  <span className="teacher-mobile-assignment-arrow" aria-hidden="true">›</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {visibleAssignmentsCount === 0 && (
+            <div className="teacher-mobile-empty-state">No assignments match your search yet.</div>
+          )}
+        </section>
+
         <section
+          className="teacher-overview-grid"
           style={{
             marginTop: "1rem",
             display: "grid",
@@ -2415,7 +2592,7 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
         </section>
 
         {/* ASSIGNMENTS */}
-        <section className="panel" style={{ marginTop: "1rem" }}>
+        <section className="panel teacher-assignments-panel" style={{ marginTop: "1rem" }}>
           <div className="panel-card">
             <div
               style={{
@@ -2750,7 +2927,7 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
 
         {/* MARK ENTRY */}
         {selectedAssignment && (
-          <section className="panel" style={{ marginTop: "1rem" }}>
+          <section className="panel teacher-mark-entry-panel" style={{ marginTop: "1rem" }}>
             <div className="panel-card">
               <div
                 style={{
@@ -3267,6 +3444,77 @@ export default function TeacherDashboard({ teacher: initialTeacher, onLogout }) 
                   ) : (
                     <div className="panel-alert">No learners loaded for this assignment yet.</div>
                   )}
+                </div>
+              ) : isMobileTable ? (
+                <div className="teacher-mobile-table-mode">
+                  <div className="teacher-mobile-table-mode-head">
+                    <div>
+                      <span className="teacher-mobile-eyebrow">Table mode</span>
+                      <h3>All learners</h3>
+                      <p>Review every score column in a compact learner-by-learner register.</p>
+                    </div>
+                    <span className="teacher-mobile-table-count">{visibleStudents.length}</span>
+                  </div>
+
+                  <div className="teacher-mobile-table-columns" role="group" aria-label="Focus score column">
+                    {allAssignableColumns.map((column) => {
+                      const active = activeFocusColumn === column;
+                      return (
+                        <button
+                          key={column}
+                          type="button"
+                          className={active ? "is-active" : ""}
+                          aria-pressed={active}
+                          onClick={() => setFocusedColumn(column)}
+                        >
+                          {formatColumnLabel(column)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="teacher-mobile-table-summary">
+                    <span>Focused: {activeFocusColumn ? formatColumnLabel(activeFocusColumn) : "—"}</span>
+                    <span>{focusSummary.filled} filled · {focusSummary.missed} missed · {focusSummary.blank} blank</span>
+                  </div>
+
+                  <div className="teacher-mobile-score-list">
+                    {visibleStudents.length > 0 ? (
+                      visibleStudents.map((student, studentIndex) => (
+                        <article className="teacher-mobile-score-card" key={student.id}>
+                          <div className="teacher-mobile-score-card-head">
+                            <span className="teacher-mobile-score-card-index">
+                              {String(studentIndex + 1).padStart(2, "0")}
+                            </span>
+                            <div className="teacher-mobile-score-card-identity">
+                              <strong>{student.name}</strong>
+                              <span>
+                                {[student.gender || "—", selectedAssignment?.isCombinedSubIct || selectedAssignment?.isCombinedOLevelOptional
+                                  ? String(student.stream || "").replace(/^S[56]\s+/i, "")
+                                  : null]
+                                  .filter(Boolean)
+                                  .join(" • ")}
+                              </span>
+                            </div>
+                            <div className="teacher-mobile-score-card-average">
+                              <span>Average</span>
+                              <strong>{calculateAverage(studentMarks[student.id], averageColumns)}</strong>
+                            </div>
+                          </div>
+
+                          <div className="teacher-mobile-score-grid">
+                            {allAssignableColumns.map((column) => renderMobileTableScoreField(student, column))}
+                          </div>
+                        </article>
+                      ))
+                    ) : (
+                      <div className="teacher-mobile-empty-state">
+                        {learnerSearchActive
+                          ? "No learner matches that search in this assignment."
+                          : "No learners loaded for this assignment yet."}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div

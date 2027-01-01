@@ -272,5 +272,12 @@
 .vine-reward-opened { padding: 8px; border-radius: 10px; background: #ffffff12; color: #b8f5d2; font-size: .75rem; font-weight: 900; text-align: center; }
 .vine-rewards-empty, .vine-rewards-message { padding: 15px; border: 1px solid #d5c08355; border-radius: 14px; background: #ffffff0c; color: #e2efd8; font-size: .82rem; line-height: 1.5; }
 .vine-rewards-message { border-color: #a4f5d366; color: #bdffda; }
+.vine-crate-celebration { position: fixed; z-index: 50; inset: 0; pointer-events: none; overflow: hidden; }
+.vine-crate-celebration-card { position: absolute; top: 18%; left: 50%; display: grid; gap: 4px; min-width: min(280px, calc(100vw - 36px)); padding: 18px 22px; border: 1px solid #fef3c766; border-radius: 20px; background: linear-gradient(145deg, #49351fee, #173f32ee); box-shadow: 0 14px 55px #0008, 0 0 40px #facc1544; color: #fff7d6; text-align: center; transform: translateX(-50%); animation: vine-crate-card-pop 2.6s ease both; }
+.vine-crate-celebration-card span { font-size: 2.1rem; }.vine-crate-celebration-card strong { font-size: 1.1rem; }.vine-crate-celebration-card small { color: #d3efd9; }
+.vine-crate-confetti i { position: absolute; top: -18px; left: var(--confetti-x); width: 9px; height: 16px; border-radius: 2px; background: var(--confetti-color); transform: rotate(var(--confetti-rotation)); animation: vine-crate-confetti-fall 2.3s cubic-bezier(.2,.65,.35,1) var(--confetti-delay) both; }
+@keyframes vine-crate-card-pop { 0% { opacity: 0; transform: translate(-50%, -18px) scale(.76); } 12%, 76% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -5px) scale(.98); } }
+@keyframes vine-crate-confetti-fall { 0% { opacity: 0; transform: translate3d(0, -15vh, 0) rotate(0deg); } 10% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--confetti-drift), 115vh, 0) rotate(720deg); } }
+@media (prefers-reduced-motion: reduce) { .vine-crate-celebration-card,.vine-crate-confetti i { animation-duration: .01ms; animation-iteration-count: 1; } }
 .vine-multiplayer-coming { max-width: 600px; margin: 24px auto; padding: 34px 22px; border: 1px solid #c4a4e755; border-radius: 22px; background: linear-gradient(140deg, #292144, #123d30); text-align: center; }
 .vine-multiplayer-coming > span { font-size: 2.5rem; }.vine-multiplayer-coming h2 { margin: 12px 0 8px; }.vine-multiplayer-coming p { color: #c5d9cc; }

@@ -31,6 +31,21 @@ const markGuess = (guess, answer) => {
   return marks;
 };
 
+function VineCrateCelebration({ tier }) {
+  const particles = Array.from({ length: 34 }, (_, index) => ({
+    id: index,
+    color: ['#bef264', '#f9a8d4', '#67e8f9', '#facc15', '#c4b5fd'][index % 5],
+    x: `${((index * 37) % 96) + 2}%`,
+    drift: `${((index * 23) % 180) - 90}px`,
+    delay: `${(index % 8) * 45}ms`,
+    rotation: `${(index * 29) % 360}deg`,
+  }));
+  return <div className="vine-crate-celebration" role="status" aria-live="polite">
+    <div className="vine-crate-celebration-card"><span aria-hidden="true">🎁✨</span><strong>{tier} crate opened!</strong><small>Your reward is ready.</small></div>
+    <div className="vine-crate-confetti" aria-hidden="true">{particles.map((particle) => <i key={particle.id} style={{ '--confetti-x': particle.x, '--confetti-drift': particle.drift, '--confetti-color': particle.color, '--confetti-delay': particle.delay, '--confetti-rotation': particle.rotation }} />)}</div>
+  </div>;
+}
+
 function GamesLeaderboard({ token, revision }) {
   const [entries, setEntries] = useState([]);
   const [state, setState] = useState("loading");
@@ -77,6 +92,7 @@ export default function VineGames() {
   const [cosmeticBusy, setCosmeticBusy] = useState('');
   const [rewardBusy, setRewardBusy] = useState(0);
   const [rewardsMessage, setRewardsMessage] = useState('');
+  const [crateCelebration, setCrateCelebration] = useState(null);
   const knifeRequests = useRef({});
   const knifePending = useRef(false);
   const zombixRequests = useRef({});
@@ -174,6 +190,10 @@ export default function VineGames() {
       if (!response.ok) throw new Error(data.message || 'Could not open this crate.');
       setWallet(data);
       setWalletRetry((value) => value + 1);
+      runnerSounds.current.unlock();
+      runnerSounds.current.play('crateOpen');
+      setCrateCelebration(data.openedCrate);
+      window.setTimeout(() => setCrateCelebration(null), 2600);
       setRewardsMessage(`${data.openedCrate.tier} crate opened! You received ${data.openedCrate.reward}.`);
     } catch (error) {
       setRewardsMessage(error.message || 'Could not open this crate.');
@@ -436,6 +456,7 @@ export default function VineGames() {
         })}</div> : <p className="vine-rewards-empty">{wallet.score < 10000 ? `Your first crate unlocks at 10,000 lifetime points. ${Math.max(0, 10000 - wallet.score).toLocaleString()} points to go. 🌱` : `All crates opened. Your next crate unlocks at ${wallet.rewards?.nextMilestone?.toLocaleString() || 'the next'} lifetime points. Keep playing! 🌱`}</p>}
         {rewardsMessage && <p className="vine-rewards-message" role="status">{rewardsMessage}</p>}
       </section>}
+      {crateCelebration && <VineCrateCelebration tier={crateCelebration.tier} />}
       {tab === 'solo' && !game && progress && <GamesLeaderboard token={token} revision={leaderboardRevision} />}
     </div>
   </main>;

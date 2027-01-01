@@ -22,6 +22,11 @@ export function createRunnerSounds() {
           { frequency: 659, end: 659, delay: .11, duration: .11, type: 'triangle' },
           { frequency: 784, end: 784, delay: .22, duration: .18, type: 'triangle' },
         ],
+        crateOpen: [
+          { frequency: 392, end: 523, delay: 0, duration: .1, type: 'triangle' },
+          { frequency: 523, end: 659, delay: .1, duration: .1, type: 'triangle' },
+          { frequency: 659, end: 1047, delay: .2, duration: .28, type: 'sine' },
+        ],
         warfareShot: [{ frequency: 220, end: 90, delay: 0, duration: .07, type: 'square' }],
         warfareJump: [{ frequency: 340, end: 640, delay: 0, duration: .13, type: 'sine' }],
         warfareHit: [{ frequency: 180, end: 65, delay: 0, duration: .2, type: 'sawtooth' }],

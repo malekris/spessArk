@@ -51,43 +51,47 @@ export function VineStack({ progress, save, saving, pendingSave, points }) {
 }
 
 const FRUITS = ['🍉', '🍊', '🍓', '🍍', '🍎'];
-export function FruitSlice({ progress, save, saving, pendingSave, username, points, sliceTrail = '', superKnife = false, knifeRemaining = 0, onConsumeKnife, zombixRemaining = 0, onRevive, onPrepareZombix }) {
+const SPECIAL_PICKUPS = [
+  { id: 'yigas-dagger', type: 'yiga-dagger', walletKey: 'yigasDagger', name: "Yiga's Dagger", icon: '🗡️', points: 15 },
+  { id: 'onahs-dagger', type: 'onah-dagger', walletKey: 'onahsDagger', name: "Onah's Dagger", icon: '⚔️', points: 16 },
+  { id: 'gideons-rain', type: 'gideon-rain', walletKey: 'gideonsRain', name: "Gideon's Rain", icon: '🌧️', points: 15 },
+];
+export function FruitSlice({ progress, save, saving, pendingSave, username, points, sliceTrail = '', superKnife = false, knifeRemaining = 0, onConsumeKnife, zombixRemaining = 0, onRevive, onPrepareZombix, specialItems = {}, onUseSpecialItem, onExitGame }) {
   const [knifeChecking, setKnifeChecking] = useState(false);
   const [roundBoosted, setRoundBoosted] = useState(false);
   const knifeRound = useRef(createFruitSliceKnifeRound(false, ''));
   const knifeCheckingRef = useRef(false);
   const [reviving, setReviving] = useState(false);
   const [reviveError, setReviveError] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const [activeDagger, setActiveDagger] = useState('');
+  const [daggerSeconds, setDaggerSeconds] = useState(0);
+  const [specialChecking, setSpecialChecking] = useState(false);
   const revivePending = useRef(false);
-  const screenRef = useRef(null);
+  const specialCheckingRef = useRef(false);
+  const activeDaggerRef = useRef('');
+  const daggerEndsAt = useRef(0);
+  const daggerPausedAt = useRef(null);
+  const specialSpawned = useRef({});
+  const specialSpawnAt = useRef(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const mobileQuery = '(max-width: 768px), (max-height: 500px) and (pointer: coarse)';
-  const exitFullscreen = () => {
-    setFullscreen(false);
-    if (document.fullscreenElement === screenRef.current) void document.exitFullscreen().catch(() => {});
-  };
+  const exitFullscreen = () => setFullscreen(false);
   const toggleFullscreen = () => {
     if (fullscreen) { exitFullscreen(); return; }
     if (!window.matchMedia(mobileQuery).matches) return;
     setFullscreen(true);
-    // The fixed layout also fills the viewport when native fullscreen is unavailable.
-    if (screenRef.current?.requestFullscreen) void screenRef.current.requestFullscreen().catch(() => {});
   };
   useEffect(() => {
-    const screen = screenRef.current;
     const query = window.matchMedia(mobileQuery);
     const onResize = () => { if (!query.matches) exitFullscreen(); };
-    const onFullscreen = () => { if (document.fullscreenElement !== screen) setFullscreen(false); };
     const onKey = (event) => { if (event.key === 'Escape') exitFullscreen(); };
     query.addEventListener('change', onResize);
-    document.addEventListener('fullscreenchange', onFullscreen);
     document.addEventListener('keydown', onKey);
     return () => {
       query.removeEventListener('change', onResize);
-      document.removeEventListener('fullscreenchange', onFullscreen);
       document.removeEventListener('keydown', onKey);
-      if (document.fullscreenElement === screen) void document.exitFullscreen().catch(() => {});
     };
   }, []);
   useEffect(() => {
@@ -158,7 +162,7 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
   const settings = fruitSliceLevelSettings(phase === 'cleared' ? checkpoint.level - 1 : checkpoint.level);
   const busy = saving || Boolean(pendingSave);
   const setBoard = (next) => { itemsRef.current = next; setItems(next); };
-  const newFruit = (type = 'fruit') => ({ id: counter.current++, type, icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() });
+  const newFruit = (type = 'fruit', specialId = '') => ({ id: counter.current++, type, specialId, icon: FRUITS[Math.floor(Math.random() * FRUITS.length)], x: 8 + Math.random() * 76, y: 12 + Math.random() * 64, created: Date.now() });
   const stopFreeze = () => { stopFrozenSound(); clearTimeout(freezeTimer.current); freezeTimer.current = null; freezeDeadline.current = null; freezeRemaining.current = 0; freezeElapsed.current = 0; frozenAt.current = null; setFrozen(false); };
   const finishTimeMachine = () => {
     if (frozenAt.current !== null) setBoard(itemsRef.current.map((item) => ({ ...item, created: item.created + freezeElapsed.current + Date.now() - frozenAt.current })));
@@ -173,14 +177,30 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
   const pauseForIdle = () => {
     if (phaseRef.current !== 'playing' || idlePausedRef.current) return;
     idlePausedRef.current = true; idlePausedAt.current = Date.now(); setIdlePaused(true);
+    if (activeDaggerRef.current) daggerPausedAt.current = Date.now();
     if (freezeTimer.current) { freezeRemaining.current = Math.max(0, (freezeDeadline.current || Date.now()) - Date.now()); freezeElapsed.current += Date.now() - (frozenAt.current || Date.now()); clearTimeout(freezeTimer.current); freezeTimer.current = null; }
   };
   const resumeFromIdle = () => {
     if (!idlePausedRef.current) return;
     const pausedFor = Date.now() - (idlePausedAt.current || Date.now());
+    if (daggerPausedAt.current) { daggerEndsAt.current += Date.now() - daggerPausedAt.current; daggerPausedAt.current = null; }
     if (pausedFor > 0) setBoard(itemsRef.current.map((item) => ({ ...item, created: item.created + pausedFor })));
     if (frozenAt.current !== null) { frozenAt.current = Date.now(); scheduleTimeMachineEnd(freezeRemaining.current); }
     idlePausedRef.current = false; idlePausedAt.current = null; setIdlePaused(false);
+  };
+  const pauseGame = () => {
+    if (phaseRef.current === 'playing' && !knifeCheckingRef.current) pauseForIdle();
+  };
+  const leaveToArcade = async () => {
+    if (leaving || !onExitGame) return;
+    pauseGame();
+    setLeaving(true);
+    try {
+      await journey.flush();
+      await save({ game: 'slice', score: scoreRef.current });
+    } finally {
+      onExitGame();
+    }
   };
   useEffect(() => () => clearTimeout(freezeTimer.current), []);
   useEffect(() => {
@@ -196,6 +216,20 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
     document.addEventListener('visibilitychange', visibility);
     return () => { clearTimeout(idleTimer); document.removeEventListener('pointerdown', activity, true); document.removeEventListener('pointermove', activity, true); document.removeEventListener('keydown', activity, true); document.removeEventListener('visibilitychange', visibility); };
   }, [phase, idlePaused]);
+  useEffect(() => {
+    if (!activeDagger) return undefined;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, daggerEndsAt.current - Date.now());
+      setDaggerSeconds(Math.ceil(remaining / 1000));
+      if (!remaining) {
+        activeDaggerRef.current = '';
+        setActiveDagger('');
+        setDaggerSeconds(0);
+        if (phaseRef.current === 'playing') setMessage('The dagger charge has faded.');
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [activeDagger]);
   useEffect(() => {
     if (phase !== 'playing') return undefined;
     const timer = mode === 'timed' ? setInterval(() => {
@@ -220,10 +254,17 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
         }
         return newFruit(type);
       });
+      const availableSpecials = SPECIAL_PICKUPS.filter((special) => Number(specialItems?.[special.walletKey] || 0) > 0 && !specialSpawned.current[special.id] && !current.some((item) => item.specialId === special.id) && (!activeDaggerRef.current || special.id === 'gideons-rain'));
+      if (availableSpecials.length && Date.now() >= specialSpawnAt.current) {
+        const special = availableSpecials[Math.floor(Math.random() * availableSpecials.length)];
+        fresh.push(newFruit(special.type, special.id));
+        specialSpawned.current[special.id] = true;
+        specialSpawnAt.current = Date.now() + 5000;
+      }
       setBoard([...current, ...fresh]);
     }, mode === 'levels' ? settings.spawnMs : 500);
     return () => { clearInterval(timer); clearInterval(spawn); };
-  }, [phase, mode, settings.bombChance, settings.spawnMs]);
+  }, [phase, mode, settings.bombChance, settings.spawnMs, specialItems]);
   const activateTimeMachine = () => {
     playSound('freeze');
     playSound('frozenTime');
@@ -233,13 +274,63 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
     if (!itemsRef.current.some((item) => item.type !== 'bomb')) setBoard([...itemsRef.current, newFruit(), newFruit(), newFruit()]);
     scheduleTimeMachineEnd(FRUIT_SLICE_FREEZE_MS);
   };
+  const activateSpecialPickup = async (target) => {
+    const special = SPECIAL_PICKUPS.find((item) => item.id === target.specialId);
+    if (!special || !onUseSpecialItem || specialCheckingRef.current) return;
+    specialCheckingRef.current = true;
+    setSpecialChecking(true);
+    try {
+      const data = await onUseSpecialItem(special.id);
+      if (!data?.usedSpecialItem) throw new Error('Could not activate this item. Please try again.');
+      const boardBefore = itemsRef.current;
+      specialSpawned.current[special.id] = false;
+      specialSpawnAt.current = Date.now() + 5000;
+      if (special.id === 'gideons-rain') {
+        const destroyed = boardBefore.length;
+        const gained = destroyed * special.points;
+        comboRef.current += destroyed;
+        setCombo(comboRef.current);
+        journey.add(gained);
+        scoreRef.current += gained;
+        setScore(scoreRef.current);
+        setBoard([]);
+        playSound('mystery');
+        setMessage(`🌧️ Gideon's Rain! ${destroyed} items washed away for ${gained} points.`);
+        if (mode === 'levels' && scoreRef.current >= settings.target) {
+          const next = { level: checkpoint.level + 1, points: checkpoint.points + scoreRef.current };
+          void journey.flush();
+          stopFreeze();
+          phaseRef.current = 'cleared';
+          setPhase('cleared');
+          setCheckpoint(next);
+          save({ game: 'slice', score: scoreRef.current, slice_level: next.level, slice_points: next.points });
+        }
+      } else {
+        activeDaggerRef.current = special.id;
+        daggerEndsAt.current = Date.now() + 30000;
+        setDaggerSeconds(30);
+        setActiveDagger(special.id);
+        playSound('mystery');
+        setMessage(`${special.icon} ${special.name} active for 30 seconds · ${special.points} points per slice.`);
+      }
+    } catch (error) {
+      setMessage(error.message || `Could not activate ${special.name}. Tap it again.`);
+    } finally {
+      specialCheckingRef.current = false;
+      setSpecialChecking(false);
+    }
+  };
   const hit = async (id) => {
-    if (phaseRef.current !== 'playing' || idlePausedRef.current || knifeCheckingRef.current) return;
+    if (phaseRef.current !== 'playing' || idlePausedRef.current || knifeCheckingRef.current || specialCheckingRef.current) return;
     const target = itemsRef.current.find((item) => item.id === id);
     if (!target) return;
     if (target?.type === 'time') {
       setBoard(itemsRef.current.filter((item) => item.id !== id));
       activateTimeMachine();
+      return;
+    }
+    if (target.specialId) {
+      await activateSpecialPickup(target);
       return;
     }
     const round = knifeRound.current;
@@ -273,7 +364,8 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
     }
     const oldCombo = comboRef.current;
     comboRef.current += result.fruitCount; setCombo(comboRef.current);
-    const gained = scoreFruitSliceHits(oldCombo, result.fruitCount, round.boosted);
+    const activeDaggerMeta = SPECIAL_PICKUPS.find((item) => item.id === activeDaggerRef.current);
+    const gained = activeDaggerMeta ? result.fruitCount * activeDaggerMeta.points : scoreFruitSliceHits(oldCombo, result.fruitCount, round.boosted);
     journey.add(gained);
     scoreRef.current += gained; setScore(scoreRef.current);
     if (result.mystery) setMessage(`✨ Mystery fruit! ${result.fruitCount} fruit sliced.`);
@@ -304,19 +396,22 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
   const start = () => {
     knifeRound.current = createFruitSliceKnifeRound(superKnife, createClientRequestId('knife-round')); setRoundBoosted(false);
     idlePausedRef.current = false; idlePausedAt.current = null; setIdlePaused(false);
+    activeDaggerRef.current = ''; daggerEndsAt.current = 0; daggerPausedAt.current = null; setActiveDagger(''); setDaggerSeconds(0); specialSpawned.current = {}; specialSpawnAt.current = Date.now() + 2500; specialCheckingRef.current = false; setSpecialChecking(false);
     setReviveError(''); stopFreeze(); scoreRef.current = 0; timeRef.current = 60; comboRef.current = 0; timeMachineUsed.current = false; timeMachineSpawned.current = false; mysteryMilestone.current = 0; phaseRef.current = 'playing';
     setScore(0); setCombo(0); setTime(60); setBoard([]); setMessage(''); setPhase('playing');
   };
-  const changeMode = (nextMode) => { knifeRound.current = createFruitSliceKnifeRound(false, ''); setRoundBoosted(false); setReviveError(''); stopFreeze(); setMode(nextMode); setPhase('ready'); phaseRef.current = 'ready'; setScore(0); setCombo(0); setTime(60); setBoard([]); setMessage(''); };
+  const changeMode = (nextMode) => { knifeRound.current = createFruitSliceKnifeRound(false, ''); setRoundBoosted(false); activeDaggerRef.current = ''; daggerEndsAt.current = 0; daggerPausedAt.current = null; setActiveDagger(''); setDaggerSeconds(0); specialSpawned.current = {}; specialSpawnAt.current = 0; setReviveError(''); stopFreeze(); setMode(nextMode); setPhase('ready'); phaseRef.current = 'ready'; setScore(0); setCombo(0); setTime(60); setBoard([]); setMessage(''); };
   const dismissAnnouncement = () => { try { localStorage.setItem(announcementKey, 'seen'); } catch { /* Dismiss for this visit. */ } setShowAnnouncement(false); };
   const complete = checkpoint.level > MAX_SLICE_LEVEL;
   const levelTotal = journey.total;
   const knifeReady = phase === 'ready' ? superKnife : phase === 'playing' && knifeRound.current.needsActivation;
-  return <div ref={screenRef} className={`arcade-game slice-game${fullscreen ? ' slice-fullscreen' : ''}`}><div className="slice-heading"><h2>Fruit Slice 🍉</h2>
+  const activeDaggerMeta = SPECIAL_PICKUPS.find((item) => item.id === activeDagger);
+  return <div className={`arcade-game slice-game${fullscreen ? ' slice-fullscreen' : ''}`}><div className="slice-heading"><h2>Fruit Slice 🍉</h2>
     {(phase !== 'over' || fullscreen) && <button type="button" className="slice-fullscreen-toggle" aria-pressed={fullscreen} onClick={toggleFullscreen}>{fullscreen ? '↙ Exit fullscreen' : '⛶ Fullscreen'}</button>}<button type="button" aria-label="Fruit Slice sound" aria-pressed={soundOn} onClick={toggleSound}>{soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button></div>
     {showAnnouncement && <div className="slice-whats-new" role="region" aria-label="New in Fruit Slice"><div><strong>New power-ups! ✨</strong><p>Build a streak to find the mystery fruit—it slices every regular fruit on screen. At level 10 and every five levels after, slice 10 fruit to reveal the Time Machine fruit. Slice it to freeze the board for six seconds!</p></div><button type="button" onClick={dismissAnnouncement} aria-label="Dismiss Fruit Slice update">✕</button></div>}
     <p className="arcade-hint" role="status">{journey.total.toLocaleString()} journey points · {journey.status || 'Every fruit counts'}</p>
-    <div className={`slice-knife-status${roundBoosted || knifeReady ? ' active' : ''}`} role="status"><span aria-hidden="true">🔪</span><strong>{knifeChecking ? 'Activating Super Knife…' : roundBoosted ? 'SUPER KNIFE ON' : knifeReady ? 'Super Knife ready' : 'Standard knife'}</strong><span>{roundBoosted ? '×2 this round' : knifeReady ? 'First fruit uses 1 round' : '×1 slice points'}</span><small>{knifeRemaining} rounds left{roundBoosted ? ' · Current round stays boosted' : ''}</small></div>
+    <div className={`slice-knife-status${roundBoosted || knifeReady ? ' active' : ''}`} role="status"><span aria-hidden="true">🔪</span><strong>{knifeChecking ? 'Activating Super Knife…' : specialChecking ? 'Activating item…' : roundBoosted ? 'SUPER KNIFE ON' : knifeReady ? 'Super Knife ready' : 'Standard knife'}</strong><span>{roundBoosted ? '×2 this round' : knifeReady ? 'First fruit uses 1 round' : '×1 slice points'}</span><small>{knifeRemaining} rounds left{roundBoosted ? ' · Current round stays boosted' : ''}</small></div>
+    {activeDaggerMeta && <div className="slice-dagger-status" role="status"><span aria-hidden="true">{activeDaggerMeta.icon}</span><strong>{activeDaggerMeta.name} ACTIVE</strong><span>{daggerSeconds}s left · {activeDaggerMeta.points} points per slice</span></div>}
     <button type="button" className="slice-learn-button" onClick={() => setShowHowToPlay(true)}>📖 Learn how to play</button>
     {showHowToPlay && <div className="slice-guide-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setShowHowToPlay(false); }}>
       <section className="slice-guide-dialog" role="dialog" aria-modal="true" aria-labelledby="slice-guide-title">
@@ -328,6 +423,7 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
           <article><span aria-hidden="true">💣</span><div><strong>Bombs and Zombix</strong><p>A sliced bomb ends your current run. Load Zombix before playing to carry two revives. If you have one left after a bomb, use it to continue with your score. In 60 seconds mode, a revive after time runs out also gives you 15 more seconds.</p></div></article>
           <article><span aria-hidden="true">🍇</span><div><strong>Mystery Fruit</strong><p>Build a streak and a purple mystery fruit may appear. Slice it to clear every regular fruit on screen at once and score for those fruit. Bombs and the Time Machine fruit stay on the board.</p></div></article>
           <article><span aria-hidden="true">🍊</span><div><strong>Time Machine</strong><p>In Levels mode, it can appear after your first 10 fruit slices on level 10 and every fifth level after that. Slice it to freeze the board for six seconds so you can safely slice the fruit on screen.</p></div></article>
+          <article><span aria-hidden="true">🗡️</span><div><strong>Dedication collection</strong><p>Yiga's Dagger and Onah's Dagger appear as tappable pickups when loaded. They score 15 or 16 points per fruit for 30 seconds. Gideon's Rain clears every item on screen, including bombs, for 15 points per item.</p></div></article>
           <article><span aria-hidden="true">🏆</span><div><strong>What you earn</strong><p>Every slice adds journey points toward the arcade leaderboard and Vine Cash. Every 10 lifetime points earns VC$10. Each 10,000 point milestone unlocks a crate. Opening it gives VC$10,000 and game items.</p></div></article>
         </div>
         <button type="button" className="slice-guide-done" onClick={() => setShowHowToPlay(false)}>Got it, let’s play</button>
@@ -346,9 +442,10 @@ export function FruitSlice({ progress, save, saving, pendingSave, username, poin
     </section> : <div className="arcade-score">{score} <small>POINTS · {mode === 'timed' ? `${time}s` : 'ENDLESS'} · COMBO {combo} · BEST {Math.max(bestFor(progress, 'slice'), score)}</small></div>}
     <div className="slice-zombix-inventory" role="status" aria-label={`Zombix, ${zombixRemaining} uses left`}><span>🧪 Zombix ({zombixRemaining})</span></div>
     {phase === 'over' && <div className="slice-revive-card"><strong>Keep your score alive.</strong><p>{zombixRemaining > 0 ? `Use one Zombix revive to continue with ${score} points${mode === 'timed' && time <= 0 ? ' and 15 more seconds' : ''}.` : 'No Zombix loaded. Pick up two revives in Vine Shop before your next run.'}</p>{zombixRemaining > 0 ? <button type="button" disabled={busy || reviving} onClick={revive}>{reviving ? 'Reviving…' : '🧪 Revive · use 1 Zombix'}</button> : <button type="button" disabled={busy || reviving} onClick={onPrepareZombix}>🛍️ Load Zombix for next run</button>}{reviveError && <p role="alert">{reviveError}</p>}</div>}
-    <div className={`slice-stage${frozen ? ' slice-stage-frozen' : ''}`} onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (node) hit(Number(node.dataset.sliceId)); }}>
-      {phase === 'playing' ? items.map((item) => <button type="button" key={item.id} data-slice-id={item.id} className={`${item.type === 'mystery' ? 'slice-mystery' : item.type === 'time' ? 'slice-time-fruit' : ''} ${item.type === 'fruit' && sliceTrail ? `slice-trail-${sliceTrail.split('-')[1]}` : ''}`.trim()} style={{ left: `${item.x}%`, top: `${item.y}%` }} onPointerDown={(event) => { event.preventDefault(); hit(item.id); }} onClick={() => hit(item.id)} aria-label={item.type === 'bomb' ? 'Bomb' : item.type === 'mystery' ? 'Mystery fruit: slice all fruit' : item.type === 'time' ? 'Time Machine fruit: slice to freeze time' : 'Slice fruit'}>{item.type === 'bomb' ? '💣' : item.type === 'mystery' ? '🍇' : item.type === 'time' ? '🍊' : item.icon}</button>) : <span>{phase === 'cleared' ? complete ? 'Fruit Slice champion! 🏆' : `Level ${checkpoint.level - 1} cleared! 🍉` : phase === 'over' ? mode === 'levels' ? 'Bomb! Try this level again 🍉' : `Round over · ${score} points` : 'Ready to slice? 🍉'}</span>}
-      {idlePaused && phase === 'playing' && <div className="slice-idle-pause" role="dialog" aria-label="Fruit Slice paused"><div><strong>⏸ Game paused</strong><p>Your run is safe. Resume when you’re ready.</p><button type="button" onClick={resumeFromIdle}>Resume Fruit Slice</button></div></div>}
+    {phase === 'playing' && <div className="slice-stage-toolbar"><span>LIVE RUN</span><button type="button" className="slice-pause-toggle" onClick={pauseGame}>⏸ Pause</button></div>}
+    <div className={`slice-stage${frozen ? ' slice-stage-frozen' : ''}`} onPointerMove={(event) => { if (!event.buttons && event.pointerType !== 'touch') return; const node = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-slice-id]'); if (!node) return; const id = Number(node.dataset.sliceId); const target = itemsRef.current.find((item) => item.id === id); if (target && !target.specialId) hit(id); }}>
+      {phase === 'playing' ? items.map((item) => { const special = item.specialId ? SPECIAL_PICKUPS.find((pickup) => pickup.id === item.specialId) : null; const itemClass = special ? `slice-special-pickup slice-special-${special.id}` : item.type === 'mystery' ? 'slice-mystery' : item.type === 'time' ? 'slice-time-fruit' : item.type === 'fruit' && sliceTrail ? `slice-trail-${sliceTrail.split('-')[1]}` : ''; return <button type="button" key={item.id} data-slice-id={item.id} className={itemClass} style={{ left: `${item.x}%`, top: `${item.y}%` }} onPointerDown={(event) => { event.preventDefault(); hit(item.id); }} onClick={() => hit(item.id)} aria-label={special ? `${special.name}: tap to activate` : item.type === 'bomb' ? 'Bomb' : item.type === 'mystery' ? 'Mystery fruit: slice all fruit' : item.type === 'time' ? 'Time Machine fruit: slice to freeze time' : 'Slice fruit'}>{special ? special.icon : item.type === 'bomb' ? '💣' : item.type === 'mystery' ? '🍇' : item.type === 'time' ? '🍊' : item.icon}</button>; }) : <span>{phase === 'cleared' ? complete ? 'Fruit Slice champion! 🏆' : `Level ${checkpoint.level - 1} cleared! 🍉` : phase === 'over' ? mode === 'levels' ? 'Bomb! Try this level again 🍉' : `Round over · ${score} points` : 'Ready to slice? 🍉'}</span>}
+      {idlePaused && phase === 'playing' && <div className="slice-idle-pause" role="dialog" aria-label="Fruit Slice paused"><div><strong>⏸ Game paused</strong><p>Your run is safe. Resume when you’re ready.</p><div className="slice-pause-actions"><button type="button" onClick={resumeFromIdle} disabled={leaving}>Continue playing</button><button type="button" className="slice-pause-exit" onClick={leaveToArcade} disabled={leaving}>{leaving ? 'Saving run…' : 'Back to Arcade'}</button></div></div></div>}
       {phase === 'playing' && frozen && <div className="slice-freeze-badge">❄️ TIME FROZEN</div>}
     </div>
     {phase === 'playing' && <p className="slice-power-message" role="status">{knifeChecking ? 'Confirming your knife use. Board and timer paused…' : message || (mode === 'levels' && isFruitSliceTimeLevel(checkpoint.level) && !timeMachineUsed.current ? `Time Machine: ${Math.min(combo, 10)}/10 fruit` : `Streak: ${combo} fruit`)}</p>}

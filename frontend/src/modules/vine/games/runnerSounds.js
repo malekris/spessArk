@@ -49,6 +49,10 @@ export function createRunnerSounds() {
           { frequency: 300, end: 220, delay: 0, duration: .16, type: 'triangle' },
           { frequency: 220, end: 130, delay: .16, duration: .3, type: 'triangle' },
         ],
+        survivalFire: [
+          { frequency: 150, end: 72, delay: 0, duration: .055, type: 'square' },
+          { frequency: 280, end: 105, delay: .035, duration: .09, type: 'sawtooth' },
+        ],
       };
       for (const note of patterns[effect] || []) {
         const start = context.currentTime + note.delay;
@@ -58,7 +62,7 @@ export function createRunnerSounds() {
         oscillator.frequency.setValueAtTime(note.frequency, start);
         oscillator.frequency.exponentialRampToValueAtTime(note.end, start + note.duration);
         gain.gain.setValueAtTime(.0001, start);
-        gain.gain.exponentialRampToValueAtTime(effect.startsWith('warfare') ? .04 : effect === 'crash' ? .055 : .085, start + .015);
+        gain.gain.exponentialRampToValueAtTime(effect.startsWith('warfare') ? .04 : effect.startsWith('survival') ? .06 : effect === 'crash' ? .055 : .085, start + .015);
         gain.gain.exponentialRampToValueAtTime(.0001, start + note.duration);
         oscillator.connect(gain); gain.connect(context.destination);
         oscillator.start(start); oscillator.stop(start + note.duration + .01);

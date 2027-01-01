@@ -3600,7 +3600,7 @@ export default function VineFeed() {
                   Number(post.viewer_community_member) !== 1
                 }
               />
-              {!isNewsTab && index === 4 && <VineFeedGamesPromo />}
+              {!isNewsTab && index % 5 === 4 && <VineFeedGamesPromo />}
             </div>
           ))}
 

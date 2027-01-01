@@ -8,4 +8,4 @@ export const COMING_SOON_GAMES = [
   { id: 'word', name: 'Vine Word', icon: '🔤', description: 'Six tries. One five-letter word.' },
 ];
 
-export const isSoloGameAvailable = (game) => ['memory', 'runner', 'garden', 'slice'].includes(game);
+export const isSoloGameAvailable = (game) => ['memory', 'runner', 'garden', 'slice', 'survival'].includes(game);

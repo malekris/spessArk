@@ -23,6 +23,13 @@ const parseDate = (value) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
+// The New Year Sale runs through January 30, 2027 (UTC), then pricing returns
+// to the regular catalogue automatically on both the API and the client.
+const NEW_YEAR_SALE_START_MS = Date.UTC(2027, 0, 1);
+const NEW_YEAR_SALE_END_MS = Date.UTC(2027, 0, 31);
+const isNewYearSaleActive = () => Date.now() >= NEW_YEAR_SALE_START_MS && Date.now() < NEW_YEAR_SALE_END_MS;
+const newYearSalePrice = (price) => isNewYearSaleActive() ? Math.floor(Number(price) / 2) : Number(price);
+
 export default function createVineDelightRouter({
   db,
   authenticate,
@@ -162,6 +169,53 @@ export default function createVineDelightRouter({
         action VARCHAR(10) NOT NULL,
         PRIMARY KEY (user_id, request_id)
       )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_powerups (
+        user_id INT NOT NULL PRIMARY KEY,
+        bomb_shield INT UNSIGNED NOT NULL DEFAULT 0,
+        combo_juice INT UNSIGNED NOT NULL DEFAULT 0,
+        fruit_magnet INT UNSIGNED NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_powerup_requests (
+        user_id INT NOT NULL,
+        request_id VARCHAR(64) NOT NULL,
+        item VARCHAR(30) NOT NULL,
+        PRIMARY KEY (user_id, request_id)
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_special_items (
+        user_id INT NOT NULL PRIMARY KEY,
+        yigas_dagger INT UNSIGNED NOT NULL DEFAULT 0,
+        onahs_dagger INT UNSIGNED NOT NULL DEFAULT 0,
+        gideons_rain INT UNSIGNED NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_special_item_requests (
+        user_id INT NOT NULL,
+        request_id VARCHAR(64) NOT NULL,
+        item VARCHAR(30) NOT NULL,
+        action VARCHAR(10) NOT NULL,
+        PRIMARY KEY (user_id, request_id)
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_survival_items (
+        user_id INT NOT NULL PRIMARY KEY,
+        kayabwexin INT UNSIGNED NOT NULL DEFAULT 0,
+        guardian_angel INT UNSIGNED NOT NULL DEFAULT 0,
+        spess_nuke INT UNSIGNED NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_game_survival_item_requests (
+        user_id INT NOT NULL,
+        request_id VARCHAR(64) NOT NULL,
+        item VARCHAR(30) NOT NULL,
+        action VARCHAR(10) NOT NULL,
+        PRIMARY KEY (user_id, request_id)
+      )
     `); await db.query(`CREATE TABLE IF NOT EXISTS vine_multiplayer_matches (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, player1 INT NOT NULL, player2 INT NOT NULL, game VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL, state_json TEXT NULL, version INT NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX (player1, status), INDEX (player2, status))`); })().catch((error) => { gamesSchemaPromise = null; throw error; });
     return gamesSchemaPromise;
   };
@@ -185,7 +239,7 @@ export default function createVineDelightRouter({
         word: Number(row?.word_wins || 0), memory: Math.max(0, Number(row?.memory_level || 1) - 1),
         runner: Number(row?.runner_best || 0), merge: Number(extra?.merge_best || 0),
         scramble: Math.max(0, Number(extra?.scramble_level || 1) - 1), warfare: Number(warfareRows[0]?.levels_cleared || 0),
-        ...Object.fromEntries(['garden', 'slice', 'stack', 'hoops', 'blocks'].map((game) =>
+        ...Object.fromEntries(['garden', 'slice', 'survival', 'stack', 'hoops', 'blocks'].map((game) =>
           [game, Number(game === 'slice' ? arcade.slice?.state?.points ?? arcade.slice?.best ?? 0 : arcade[game]?.best || 0)])),
       };
       await db.query('INSERT IGNORE INTO vine_arcade_totals (user_id, game, points) VALUES ?', [
@@ -232,7 +286,7 @@ export default function createVineDelightRouter({
   router.post('/games/recent-plays', authenticate, async (req, res) => {
     try {
       const game = req.body?.game;
-      if (!['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'stack', 'hoops', 'blocks'].includes(game)) return res.status(400).json({ message: 'Invalid game' });
+      if (!['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'survival', 'stack', 'hoops', 'blocks'].includes(game)) return res.status(400).json({ message: 'Invalid game' });
       await ensureGamesSchema();
       await db.query('INSERT INTO vine_game_plays (user_id, game) VALUES (?, ?)', [Number(req.user.id), game]);
       return res.status(201).json({ success: true });
@@ -241,7 +295,7 @@ export default function createVineDelightRouter({
 
   router.post('/games/now-playing', authenticate, async (req, res) => {
     try {
-      const allowedGames = ['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'stack', 'hoops', 'blocks'];
+      const allowedGames = ['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'survival', 'stack', 'hoops', 'blocks'];
       const game = req.body?.game;
       const level = req.body?.level == null ? null : Number(req.body.level);
       if (game !== null && game !== '' && !allowedGames.includes(game)) return res.status(400).json({ message: 'Invalid game' });
@@ -315,6 +369,10 @@ export default function createVineDelightRouter({
     const [rewardCashRows] = await connection.query('SELECT cash_earned FROM vine_game_reward_wallet WHERE user_id = ?', [userId]);
     const [knives] = await connection.query('SELECT remaining, equipped FROM vine_game_super_knives WHERE user_id = ?', [userId]);
     const [potions] = await connection.query('SELECT remaining FROM vine_game_zombix WHERE user_id = ?', [userId]);
+    const [powerupRows] = await connection.query('SELECT bomb_shield, combo_juice, fruit_magnet FROM vine_game_powerups WHERE user_id = ?', [userId]);
+    const [specialItemRows] = await connection.query('SELECT yigas_dagger, onahs_dagger, gideons_rain FROM vine_game_special_items WHERE user_id = ?', [userId]);
+    const [survivalItemRows] = await connection.query('SELECT kayabwexin, guardian_angel, spess_nuke FROM vine_game_survival_items WHERE user_id = ?', [userId]);
+    const [survivalProgressRows] = await connection.query("SELECT game_state FROM vine_game_arcade_progress WHERE user_id = ? AND game = 'survival'", [userId]);
     const score = Number(rows[0]?.score || 0);
     const item = items[0] || {};
     const knife = knives[0] || {};
@@ -330,7 +388,16 @@ export default function createVineDelightRouter({
       return opened.has(milestone) ? null : { milestone, tier };
     }).filter(Boolean);
     const rewardCash = Number(rewardCashRows[0]?.cash_earned || 0);
-    return { score, balance: Math.max(0, vineCashForScore(score) + rewardCash - Number(item.spent || 0)), rewardCash, symbol: 'VC$', cosmetics, rewards: { crates: rewards, unopenedCount: rewards.length, openedCount: opened.size, nextMilestone: (reachedMilestones + 1) * 10000 }, zombix: { remaining: Number(potions[0]?.remaining || 0) },
+    const powerups = powerupRows[0] || {};
+    const specialItems = specialItemRows[0] || {};
+    const survivalItems = survivalItemRows[0] || {};
+    let survivalLevel = 1;
+    try { survivalLevel = Math.max(1, Math.min(5, Number(JSON.parse(survivalProgressRows[0]?.game_state || '{}')?.level || 1))); } catch { /* Treat malformed survival state as level one. */ }
+    return { score, balance: Math.max(0, vineCashForScore(score) + rewardCash - Number(item.spent || 0)), rewardCash, symbol: 'VC$', newYearSale: { active: isNewYearSaleActive(), discountPercent: 50, endsAt: '2027-01-31T00:00:00.000Z' }, cosmetics, rewards: { crates: rewards, unopenedCount: rewards.length, openedCount: opened.size, nextMilestone: (reachedMilestones + 1) * 10000 }, zombix: { remaining: Number(potions[0]?.remaining || 0) },
+      powerups: { bombShield: Number(powerups.bomb_shield || 0), comboJuice: Number(powerups.combo_juice || 0), fruitMagnet: Number(powerups.fruit_magnet || 0) },
+      specialItems: { yigasDagger: Number(specialItems.yigas_dagger || 0), onahsDagger: Number(specialItems.onahs_dagger || 0), gideonsRain: Number(specialItems.gideons_rain || 0) },
+      survival: { level: survivalLevel, unlocked: survivalLevel >= 5 },
+      survivalItems: { kayabwexin: Number(survivalItems.kayabwexin || 0), guardianAngel: Number(survivalItems.guardian_angel || 0), spessNuke: Number(survivalItems.spess_nuke || 0) },
       superKnife: { owned: remaining > 0, remaining, equipped: remaining > 0 && Number(knife.equipped) === 1 } };
   };
 
@@ -396,6 +463,7 @@ export default function createVineDelightRouter({
 
   router.post('/games/shop/super-knife', authenticate, async (req, res) => {
     const { action, requestId } = req.body || {};
+    const price = newYearSalePrice(3000);
     if (!['buy', 'equip', 'unequip', 'consume'].includes(action) || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
       return res.status(400).json({ message: 'Invalid Super Knife request' });
     }
@@ -416,11 +484,11 @@ export default function createVineDelightRouter({
       if (!previous.length) {
         const wallet = await walletFor(connection, userId);
         if (action === 'buy') {
-          if (wallet.superKnife.remaining > 0 || wallet.balance < 3000) {
+          if (wallet.superKnife.remaining > 0 || wallet.balance < price) {
             await connection.rollback();
-            return res.status(409).json({ message: wallet.superKnife.remaining > 0 ? 'Use your remaining Super Knife rounds before buying a refill.' : 'You need VC$3,000 to buy the Super Knife.' });
+            return res.status(409).json({ message: wallet.superKnife.remaining > 0 ? 'Use your remaining Super Knife rounds before buying a refill.' : `You need VC$${price.toLocaleString()} to buy the Super Knife.` });
           }
-          await connection.query('UPDATE vine_game_shop SET spent = spent + 3000 WHERE user_id = ?', [userId]);
+          await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
           await connection.query('INSERT INTO vine_game_super_knives (user_id, remaining, equipped) VALUES (?, 3, 1) ON DUPLICATE KEY UPDATE remaining = 3, equipped = 1', [userId]);
         } else if (action === 'consume') {
           boosted = wallet.superKnife.equipped;
@@ -448,6 +516,7 @@ export default function createVineDelightRouter({
 
   router.post('/games/shop/zombix', authenticate, async (req, res) => {
     const { action, requestId } = req.body || {};
+    const price = newYearSalePrice(1500);
     if (!['buy', 'revive'].includes(action) || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
       return res.status(400).json({ message: 'Invalid Zombix request' });
     }
@@ -467,11 +536,11 @@ export default function createVineDelightRouter({
       if (!previous.length) {
         const wallet = await walletFor(connection, userId);
         if (action === 'buy') {
-          if (wallet.zombix.remaining > 0 || wallet.balance < 1500) {
+          if (wallet.zombix.remaining > 0 || wallet.balance < price) {
             await connection.rollback();
-            return res.status(409).json({ message: wallet.zombix.remaining > 0 ? 'Use your remaining Zombix revives before buying another potion.' : 'You need VC$1,500 to buy Zombix.' });
+            return res.status(409).json({ message: wallet.zombix.remaining > 0 ? 'Use your remaining Zombix revives before buying another potion.' : `You need VC$${price.toLocaleString()} to buy Zombix.` });
           }
-          await connection.query('UPDATE vine_game_shop SET spent = spent + 1500 WHERE user_id = ?', [userId]);
+          await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
           await connection.query('INSERT INTO vine_game_zombix (user_id, remaining) VALUES (?, 2) ON DUPLICATE KEY UPDATE remaining = 2', [userId]);
         } else {
           if (wallet.zombix.remaining < 1) {
@@ -493,14 +562,178 @@ export default function createVineDelightRouter({
     } finally { connection?.release(); }
   });
 
+  router.post('/games/shop/powerup', authenticate, async (req, res) => {
+    const { item, requestId } = req.body || {};
+    const catalog = {
+      'bomb-shield': { column: 'bomb_shield', label: 'Bomb Shield', originalPrice: 500 },
+      'combo-juice': { column: 'combo_juice', label: 'Combo Juice', originalPrice: 700 },
+      'fruit-magnet': { column: 'fruit_magnet', label: 'Fruit Magnet', originalPrice: 900 },
+    };
+    const product = catalog[item];
+    const price = product ? newYearSalePrice(product.originalPrice) : 0;
+    if (!product || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
+      return res.status(400).json({ message: 'Invalid power-up request' });
+    }
+    let connection;
+    try {
+      await ensureGamesSchema();
+      const userId = Number(req.user.id);
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query('INSERT IGNORE INTO vine_game_shop (user_id) VALUES (?)', [userId]);
+      await connection.query('SELECT user_id FROM vine_game_shop WHERE user_id = ? FOR UPDATE', [userId]);
+      await connection.query('INSERT IGNORE INTO vine_game_powerups (user_id) VALUES (?)', [userId]);
+      const [previous] = await connection.query('SELECT item FROM vine_game_powerup_requests WHERE user_id = ? AND request_id = ?', [userId, requestId]);
+      if (previous.length && previous[0].item !== item) {
+        await connection.rollback();
+        return res.status(409).json({ message: 'This request was already used for another power-up.' });
+      }
+      if (!previous.length) {
+        const wallet = await walletFor(connection, userId);
+        if (wallet.balance < price) {
+          await connection.rollback();
+          return res.status(409).json({ message: `You need VC$${price.toLocaleString()} to buy ${product.label}.` });
+        }
+        await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
+        await connection.query(`UPDATE vine_game_powerups SET ${product.column} = ${product.column} + 1 WHERE user_id = ?`, [userId]);
+        await connection.query('INSERT INTO vine_game_powerup_requests (user_id, request_id, item) VALUES (?, ?, ?)', [userId, requestId, item]);
+      }
+      const updated = await walletFor(connection, userId);
+      await connection.commit();
+      return res.json({ ...updated, purchasedPowerup: item });
+    } catch (error) {
+      if (connection) await connection.rollback();
+      console.error('Vine power-up purchase error:', error);
+      return res.status(500).json({ message: 'Could not add this power-up to your inventory. Please try again.' });
+    } finally { connection?.release(); }
+  });
+
+  router.post('/games/shop/special-item', authenticate, async (req, res) => {
+    const { action, item, requestId } = req.body || {};
+    const catalog = {
+      'yigas-dagger': { column: 'yigas_dagger', walletKey: 'yigasDagger', label: "Yiga's Dagger", originalPrice: 10000, grant: 1 },
+      'onahs-dagger': { column: 'onahs_dagger', walletKey: 'onahsDagger', label: "Onah's Dagger", originalPrice: 15000, grant: 1 },
+      'gideons-rain': { column: 'gideons_rain', walletKey: 'gideonsRain', label: "Gideon's Rain", originalPrice: 40000, grant: 2 },
+    };
+    const product = catalog[item];
+    const price = product ? newYearSalePrice(product.originalPrice) : 0;
+    if (!product || !['buy', 'use'].includes(action) || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
+      return res.status(400).json({ message: 'Invalid special item request' });
+    }
+    let connection;
+    try {
+      await ensureGamesSchema();
+      const userId = Number(req.user.id);
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query('INSERT IGNORE INTO vine_game_shop (user_id) VALUES (?)', [userId]);
+      await connection.query('SELECT user_id FROM vine_game_shop WHERE user_id = ? FOR UPDATE', [userId]);
+      await connection.query('INSERT IGNORE INTO vine_game_special_items (user_id) VALUES (?)', [userId]);
+      const [previous] = await connection.query('SELECT item, action FROM vine_game_special_item_requests WHERE user_id = ? AND request_id = ?', [userId, requestId]);
+      if (previous.length && (previous[0].item !== item || previous[0].action !== action)) {
+        await connection.rollback();
+        return res.status(409).json({ message: 'This request was already used for another item action.' });
+      }
+      if (!previous.length) {
+        const wallet = await walletFor(connection, userId);
+        const count = Number(wallet.specialItems?.[product.walletKey] || 0);
+        if (action === 'buy') {
+          if (wallet.balance < price) {
+            await connection.rollback();
+            return res.status(409).json({ message: `You need VC$${price.toLocaleString()} to buy ${product.label}.` });
+          }
+          await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
+          await connection.query(`UPDATE vine_game_special_items SET ${product.column} = ${product.column} + ? WHERE user_id = ?`, [product.grant, userId]);
+        } else {
+          if (count < 1) {
+            await connection.rollback();
+            return res.status(409).json({ message: `No ${product.label} uses left. Buy another one in Vine Shop.` });
+          }
+          await connection.query(`UPDATE vine_game_special_items SET ${product.column} = ${product.column} - 1 WHERE user_id = ? AND ${product.column} > 0`, [userId]);
+        }
+        await connection.query('INSERT INTO vine_game_special_item_requests (user_id, request_id, item, action) VALUES (?, ?, ?, ?)', [userId, requestId, item, action]);
+      }
+      const updated = await walletFor(connection, userId);
+      await connection.commit();
+      return res.json({ ...updated, ...(action === 'use' ? { usedSpecialItem: item } : { purchasedSpecialItem: item }) });
+    } catch (error) {
+      if (connection) await connection.rollback();
+      console.error('Vine special item error:', error);
+      return res.status(500).json({ message: 'Could not update this item. Please try again.' });
+    } finally { connection?.release(); }
+  });
+
+  router.post('/games/shop/survival-item', authenticate, async (req, res) => {
+    const { action, item, requestId } = req.body || {};
+    const catalog = {
+      kayabwexin: { column: 'kayabwexin', label: 'Kayabwexin', originalPrice: 50000 },
+      guardianAngel: { column: 'guardian_angel', label: 'Guardian Angel', originalPrice: 60000 },
+      spessNuke: { column: 'spess_nuke', label: 'Spess Nuke', originalPrice: 80000 },
+    };
+    const product = catalog[item];
+    const price = product ? newYearSalePrice(product.originalPrice) : 0;
+    if (!product || !['buy', 'use'].includes(action) || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
+      return res.status(400).json({ message: 'Invalid SPESS Survival item request' });
+    }
+    let connection;
+    try {
+      await ensureGamesSchema();
+      const userId = Number(req.user.id);
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query('INSERT IGNORE INTO vine_game_shop (user_id) VALUES (?)', [userId]);
+      await connection.query('SELECT user_id FROM vine_game_shop WHERE user_id = ? FOR UPDATE', [userId]);
+      const [progressRows] = await connection.query("SELECT game_state FROM vine_game_arcade_progress WHERE user_id = ? AND game = 'survival' FOR UPDATE", [userId]);
+      let survivalLevel = 1;
+      try { survivalLevel = Math.max(1, Math.min(5, Number(JSON.parse(progressRows[0]?.game_state || '{}')?.level || 1))); } catch { /* Treat malformed survival state as locked. */ }
+      if (survivalLevel < 5) {
+        await connection.rollback();
+        return res.status(403).json({ message: 'Reach SPESS Survival Level 5 to unlock this item.' });
+      }
+      await connection.query('INSERT IGNORE INTO vine_game_survival_items (user_id) VALUES (?)', [userId]);
+      const [previous] = await connection.query('SELECT item, action FROM vine_game_survival_item_requests WHERE user_id = ? AND request_id = ?', [userId, requestId]);
+      if (previous.length && (previous[0].item !== item || previous[0].action !== action)) {
+        await connection.rollback();
+        return res.status(409).json({ message: 'This request was already used for another Survival item action.' });
+      }
+      if (!previous.length) {
+        const wallet = await walletFor(connection, userId);
+        const count = Number(wallet.survivalItems?.[item] || 0);
+        if (action === 'buy') {
+          if (wallet.balance < price) {
+            await connection.rollback();
+            return res.status(409).json({ message: `You need VC$${price.toLocaleString()} to buy ${product.label}.` });
+          }
+          await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
+          await connection.query(`UPDATE vine_game_survival_items SET ${product.column} = ${product.column} + 1 WHERE user_id = ?`, [userId]);
+        } else {
+          if (count < 1) {
+            await connection.rollback();
+            return res.status(409).json({ message: `No ${product.label} collectibles left. Buy another one in Vine Shop.` });
+          }
+          await connection.query(`UPDATE vine_game_survival_items SET ${product.column} = ${product.column} - 1 WHERE user_id = ? AND ${product.column} > 0`, [userId]);
+        }
+        await connection.query('INSERT INTO vine_game_survival_item_requests (user_id, request_id, item, action) VALUES (?, ?, ?, ?)', [userId, requestId, item, action]);
+      }
+      const updated = await walletFor(connection, userId);
+      await connection.commit();
+      return res.json({ ...updated, ...(action === 'use' ? { usedSurvivalItem: item } : { purchasedSurvivalItem: item }) });
+    } catch (error) {
+      if (connection) await connection.rollback();
+      console.error('Vine Survival item error:', error);
+      return res.status(500).json({ message: 'Could not update this SPESS Survival item.' });
+    } finally { connection?.release(); }
+  });
+
   router.post('/games/shop/cosmetics', authenticate, async (req, res) => {
     const { action, id } = req.body || {};
     const catalog = {
-      'frame-neon': { slot: 'frame', price: 1200 }, 'frame-chrome': { slot: 'frame', price: 1800 },
-      'name-glow': { slot: 'name', price: 1000 }, 'name-prism': { slot: 'name', price: 1600 },
-      'trail-leaf': { slot: 'trail', price: 900 }, 'trail-neon': { slot: 'trail', price: 1400 },
+      'frame-neon': { slot: 'frame', originalPrice: 1200 }, 'frame-chrome': { slot: 'frame', originalPrice: 1800 },
+      'name-glow': { slot: 'name', originalPrice: 1000 }, 'name-prism': { slot: 'name', originalPrice: 1600 },
+      'trail-leaf': { slot: 'trail', originalPrice: 900 }, 'trail-neon': { slot: 'trail', originalPrice: 1400 },
     };
     const product = catalog[id];
+    const price = product ? newYearSalePrice(product.originalPrice) : 0;
     if (!product || !['buy', 'equip', 'unequip'].includes(action)) return res.status(400).json({ message: 'Invalid cosmetic request' });
     let connection;
     try {
@@ -515,9 +748,9 @@ export default function createVineDelightRouter({
       const equipped = JSON.parse(rows[0]?.equipped || '{}');
       if (action === 'buy' && !owned.includes(id)) {
         const wallet = await walletFor(connection, userId);
-        if (wallet.balance < product.price) { await connection.rollback(); return res.status(409).json({ message: `You need VC$${product.price.toLocaleString()} for this cosmetic.` }); }
+        if (wallet.balance < price) { await connection.rollback(); return res.status(409).json({ message: `You need VC$${price.toLocaleString()} for this cosmetic.` }); }
         owned.push(id);
-        await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [product.price, userId]);
+        await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
         equipped[product.slot] = id;
       } else if (action === 'equip') {
         if (!owned.includes(id)) { await connection.rollback(); return res.status(403).json({ message: 'Buy this cosmetic before equipping it.' }); }
@@ -539,7 +772,7 @@ export default function createVineDelightRouter({
     const sessions = req.body?.sessions;
     if (!Array.isArray(sessions) || sessions.length < 1 || sessions.length > 100 ||
       sessions.some((session) => !session || typeof session !== 'object' || !/^[a-z0-9:_-]{1,64}$/i.test(String(session.id)) ||
-        !['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'stack', 'hoops', 'blocks'].includes(session.game) ||
+        !['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'survival', 'stack', 'hoops', 'blocks'].includes(session.game) ||
         !Number.isSafeInteger(session.points) || session.points < 0 || session.points > 100000000)) {
       return res.status(400).json({ message: 'Invalid arcade points' });
     }
@@ -579,7 +812,7 @@ export default function createVineDelightRouter({
 
   router.post('/games/progress', authenticate, async (req, res) => {
     try {
-      const { game, day, guesses, won, level, score, board, garden, garden_style, slice_level, slice_points } = req.body || {};
+      const { game, day, guesses, won, level, score, board, garden, garden_style, slice_level, slice_points, survival_level } = req.body || {};
       await ensureGamesSchema();
       const userId = Number(req.user.id);
       await db.query('INSERT IGNORE INTO vine_game_progress (user_id) VALUES (?)', [userId]);
@@ -602,6 +835,12 @@ export default function createVineDelightRouter({
         await db.query(`INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, 'slice', ?, ?)
           ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)),
             game_state = IF(COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(game_state, '$.level')) AS UNSIGNED), 1) < ?, VALUES(game_state), game_state)`, [userId, score, sliceState, slice_level]);
+      } else if (game === 'survival') {
+        if (!Number.isInteger(score) || score < 0 || score > 1000000 || !Number.isInteger(survival_level) || survival_level < 1 || survival_level > 5) return res.status(400).json({ message: 'Invalid SPESS Survival progress' });
+        const survivalState = JSON.stringify({ level: survival_level });
+        await db.query(`INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, 'survival', ?, ?)
+          ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)),
+            game_state = IF(COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(game_state, '$.level')) AS UNSIGNED), 1) < ?, VALUES(game_state), game_state)`, [userId, score, survivalState, survival_level]);
       } else if (['garden', 'slice', 'stack', 'hoops', 'blocks'].includes(game) && Number.isInteger(score) && score >= 0 && score <= 1000000 && (game !== 'garden' || (Array.isArray(garden) && garden.length === 9 && garden.every((plot) => Number.isInteger(plot) && plot >= 0 && plot <= 3) && Number.isInteger(garden_style) && garden_style >= 0 && garden_style <= 3 && score >= [0, 30, 80, 150][garden_style]))) {
         await db.query("INSERT INTO vine_game_arcade_progress (user_id, game, best_score, game_state) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE best_score = GREATEST(best_score, VALUES(best_score)), game_state = IF(VALUES(game) = 'slice', game_state, VALUES(game_state))", [userId, game, score, game === 'garden' ? JSON.stringify({ plots: garden, points: score, style: garden_style }) : null]);
       } else return res.status(400).json({ message: 'Invalid game progress' });
@@ -614,6 +853,7 @@ export default function createVineDelightRouter({
         } else if (game === 'memory' || game === 'scramble') historicalScore = Math.max(0, level - 1);
         else if (game === 'warfare') historicalScore = level;
         else if (game === 'slice' && slice_points !== undefined) historicalScore = slice_points;
+        else if (game === 'survival') historicalScore = score;
         await db.query('INSERT INTO vine_arcade_totals (user_id, game, points) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE points = GREATEST(points, VALUES(points))', [userId, game, historicalScore]);
       }
       return res.json({ success: true });

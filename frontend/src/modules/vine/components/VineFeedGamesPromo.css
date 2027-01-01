@@ -24,6 +24,13 @@
 .vine-feed-games-promo-cta { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 14px; border-radius: 999px; background: #c2f46d; color: #153b25; font-size: .76rem; font-weight: 850; box-shadow: 0 5px 18px #001c1255; }
 .vine-feed-games-promo-cta > span { font-size: .95rem; line-height: 1; }
 .vine-feed-games-promo:hover .vine-feed-games-promo-cta { background: #ddffa4; }
+.vine-feed-games-promo-sale { border-color: #f8d66d; background: linear-gradient(125deg, #1d164d, #75339c 52%, #ec7045); box-shadow: 0 14px 34px #24164d55, inset 0 1px #fff5; }
+.vine-feed-games-promo-sale::before { background: linear-gradient(90deg, #160c38 1%, #24144fdd 38%, #4f267eaa 68%, #ee724522 100%); }
+.vine-feed-games-promo-sale .vine-feed-games-promo-label { border-color: #ffe38a99; background: #2e205bbd; color: #ffe98f; }
+.vine-feed-games-promo-sale .vine-feed-games-promo-cta { background: #ffe47d; color: #32194d; }
+.vine-feed-games-promo-sale:hover .vine-feed-games-promo-cta { background: #fff4af; }
+.vine-feed-games-promo-sale-sticker { position: absolute; top: 20px; right: 24px; display: grid; place-items: center; width: 76px; height: 76px; border: 2px solid #fff9; border-radius: 50%; background: #f5c84c; color: #33194b; font-size: 1.25rem; font-weight: 950; line-height: .82; text-align: center; transform: rotate(9deg); box-shadow: 0 8px 22px #160b2f77; }
+.vine-feed-games-promo-sale-sticker small { display: block; margin-top: 5px; font-size: .48rem; letter-spacing: .16em; }
 @media (max-width: 480px) {
   .vine-feed-games-promo { min-height: 210px; padding: 20px 18px; border-radius: 18px; }
   .vine-feed-games-promo-image { object-position: 68% center; }
@@ -32,4 +39,6 @@
   .vine-feed-games-promo h2 { margin: 10px 0 7px; font-size: clamp(1.22rem, 5.2vw, 1.65rem); }
   .vine-feed-games-promo p { font-size: .74rem; }
   .vine-feed-games-promo-cta { margin-top: 13px; padding: 9px 12px; font-size: .7rem; }
+  .vine-feed-games-promo-sale-sticker { top: 14px; right: 13px; width: 58px; height: 58px; font-size: .95rem; }
+  .vine-feed-games-promo-sale-sticker small { margin-top: 4px; font-size: .38rem; }
 }

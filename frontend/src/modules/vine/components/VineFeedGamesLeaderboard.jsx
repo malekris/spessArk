@@ -5,7 +5,7 @@ import './VineFeedGamesLeaderboard.css';
 import VineGamesVerifiedBadge from './VineGamesVerifiedBadge';
 
 const API = import.meta.env.VITE_API_BASE || 'http://localhost:5001';
-const GAMES = { word: 'Vine Word · wins', memory: 'Memory Garden · level', runner: 'Vine Runner · points', merge: 'Vine Merge · points', scramble: 'Word Scramble · level', warfare: 'Vine Warfare · levels', garden: 'Garden Builder · points', slice: 'Fruit Slice · journey points', stack: 'Vine Stack · floors', hoops: 'Vine Hoops · points', blocks: 'Vine Blocks · points' };
+const GAMES = { word: 'Vine Word · wins', memory: 'Memory Garden · level', runner: 'Vine Runner · points', merge: 'Vine Merge · points', scramble: 'Word Scramble · level', warfare: 'Vine Warfare · levels', garden: 'Garden Builder · points', slice: 'Fruit Slice · journey points', survival: 'SPESS Survival · points', stack: 'Vine Stack · floors', hoops: 'Vine Hoops · points', blocks: 'Vine Blocks · points' };
 
 export default function VineFeedGamesLeaderboard({ token }) {
   const [entries, setEntries] = useState([]);

@@ -90,7 +90,7 @@ test('leaderboard combines saved contributions and both multiplayer players whil
   await handler({ user: { id: 1 } }, { json(value) { body = value; }, status() { return this; } });
   assert.equal(body.entries[0].score, 240);
   assert.equal(body.entries[0].game, 'all');
-  for (const game of ['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'stack', 'hoops', 'blocks']) {
+  for (const game of ['word', 'memory', 'runner', 'merge', 'scramble', 'warfare', 'garden', 'slice', 'survival', 'stack', 'hoops', 'blocks']) {
     assert.ok(leaderboardSql.includes('COALESCE(totals.' + game));
   }
   assert.ok(leaderboardSql.includes('$.scores[0]'));

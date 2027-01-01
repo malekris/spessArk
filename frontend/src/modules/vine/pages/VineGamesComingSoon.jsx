@@ -16,12 +16,33 @@ import { WARFARE_MAX_LEVEL } from "../games/warfareLogic";
 import VineMultiplayer from "../games/VineMultiplayer";
 import VineRecentPlayers from "../games/VineRecentPlayers";
 import { GardenBuilder, FruitSlice, VineStack, VineHoops, VineBlocks } from "../games/VineArcadeGames";
+import SpessSurvival from "../games/SpessSurvival";
 import { getFruitSliceCheckpoint } from "../games/fruitSliceLevels";
 import menuLoop from "../../../../../Looping sound for menu.mp3";
+import { NEW_YEAR_SALE_END_LABEL, isNewYearSaleActive, newYearSalePrice } from "../shop/newYearSale";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const WORDS = ["APPLE", "BLOOM", "BRAVE", "BREAD", "BRICK", "CLOUD", "DANCE", "DREAM", "EARTH", "FIELD", "FLAME", "FRESH", "FRUIT", "GAMES", "GRACE", "GRASS", "GREEN", "GROVE", "HAPPY", "HEART", "HOUSE", "LIGHT", "MANGO", "MUSIC", "OCEAN", "PEACE", "PLANT", "RIVER", "SHINE", "SMILE", "SPACE", "SPARK", "STARS", "STORY", "SWEET", "TABLE", "TIGER", "TRAIN", "WATER", "WORLD"];
 const ICONS = ["🌱", "🌻", "🍄", "🍉", "🦋", "🍓", "🌿", "🐝", "🍋", "🌼", "🍃", "🐞"];
+const POWERUPS = [
+  { id: 'bomb-shield', walletKey: 'bombShield', name: 'Bomb Shield', icon: '🛡️', price: 500, kind: 'FRUIT SLICE · SAFETY', description: 'Absorbs one bomb hit and keeps your run moving.' },
+  { id: 'combo-juice', walletKey: 'comboJuice', name: 'Combo Juice', icon: '🧃', price: 700, kind: 'FRUIT SLICE · SCORE BOOST', description: 'Powers up your combo streak for a bigger score run.' },
+  { id: 'fruit-magnet', walletKey: 'fruitMagnet', name: 'Fruit Magnet', icon: '🧲', price: 900, kind: 'FRUIT SLICE · COLLECTION', description: 'Pulls nearby fruit toward your slice zone for easier combos.' },
+];
+const SPECIAL_ITEMS = [
+  { id: 'yigas-dagger', walletKey: 'yigasDagger', name: "Yiga's Dagger", icon: '🗡️', price: 10000, kind: 'PLAYER DEDICATION · 30 SECONDS', description: 'Tap its fruit during a run to score 15 points per slice for 30 seconds.' },
+  { id: 'onahs-dagger', walletKey: 'onahsDagger', name: "Onah's Dagger", icon: '⚔️', price: 15000, kind: 'PLAYER DEDICATION · 30 SECONDS', description: 'Tap its fruit during a run to score 16 points per slice for 30 seconds.' },
+  { id: 'gideons-rain', walletKey: 'gideonsRain', name: "Gideon's Rain", icon: '🌧️', price: 40000, kind: 'PLAYER DEDICATION · 2 USES', description: 'Tap its fruit to clear every item on screen, including bombs, for 15 points each.' },
+];
+const SURVIVAL_ITEMS = [
+  { id: 'kayabwexin', name: 'Kayabwexin', icon: '💊', price: 50000, kind: 'SPESS SURVIVAL · ARMOUR', description: 'A strong pill that absorbs three Zex bites after its collectible is tapped.' },
+  { id: 'guardianAngel', name: 'Guardian Angel', icon: '👼', price: 60000, kind: 'SPESS SURVIVAL · 30 SECONDS', description: 'A guardian appears and destroys every Zex for 30 seconds, including new arrivals.' },
+  { id: 'spessNuke', name: 'Spess Nuke', icon: '☢️', price: 80000, kind: 'SPESS SURVIVAL · 10 SECONDS', description: 'Tap its collectible to wipe every Zex on the map for 10 seconds.' },
+];
+function VineShopPrice({ price, saleActive }) {
+  const currentPrice = saleActive ? newYearSalePrice(price) : price;
+  return saleActive ? <><del>VC$ {price.toLocaleString()}</del><span className="vine-shop-sale-current">VC$ {currentPrice.toLocaleString()}</span><em>50% OFF</em></> : <>VC$ {price.toLocaleString()}</>;
+}
 const dayKey = () => new Date().toISOString().slice(0, 10);
 const dailyWord = (day) => WORDS[Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000) % WORDS.length];
 const makeDeck = (level) => ICONS.slice(0, Math.min(3 + Math.floor((level - 1) / 2), ICONS.length)).flatMap((icon, i) => [{ id: `${i}-a`, icon }, { id: `${i}-b`, icon }]).sort(() => Math.random() - .5);
@@ -51,7 +72,7 @@ function GamesLeaderboard({ token, revision }) {
   const [entries, setEntries] = useState([]);
   const [state, setState] = useState("loading");
   const [retry, setRetry] = useState(0);
-  const labels = { word: "Vine Word · wins", memory: "Memory Garden · level", runner: "Vine Runner · points", merge: "Vine Merge · points", scramble: "Word Scramble · level", warfare: "Vine Warfare · levels cleared", garden: "Garden Builder · points", slice: "Fruit Slice · journey points", stack: "Vine Stack · floors", hoops: "Vine Hoops · points", blocks: "Vine Blocks · points" };
+  const labels = { word: "Vine Word · wins", memory: "Memory Garden · level", runner: "Vine Runner · points", merge: "Vine Merge · points", scramble: "Word Scramble · level", warfare: "Vine Warfare · levels cleared", garden: "Garden Builder · points", slice: "Fruit Slice · journey points", survival: "SPESS Survival · points", stack: "Vine Stack · floors", hoops: "Vine Hoops · points", blocks: "Vine Blocks · points" };
   useEffect(() => {
     const controller = new AbortController();
     setState("loading");
@@ -84,6 +105,7 @@ export default function VineGames() {
   const [tab, setTab] = useState(() => { const params = new URLSearchParams(window.location.search); return params.get('shop') === '1' ? 'shop' : params.get('multiplayer') === '1' ? 'multiplayer' : params.get('settings') === '1' ? 'settings' : 'solo'; });
   const [progress, setProgress] = useState(null);
   const [notice, setNotice] = useState("");
+  const [showDedicationAnnouncement, setShowDedicationAnnouncement] = useState(false);
   const [recentPlayError, setRecentPlayError] = useState(false);
   const [pendingSave, setPendingSave] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -91,9 +113,12 @@ export default function VineGames() {
   const [wallet, setWallet] = useState(null);
   const [walletError, setWalletError] = useState(false);
   const [walletRetry, setWalletRetry] = useState(0);
+  const [saleClock, setSaleClock] = useState(() => Date.now());
   const [shopBusy, setShopBusy] = useState(false);
   const [shopMessage, setShopMessage] = useState('');
   const [zombixBuying, setZombixBuying] = useState(false);
+  const [powerupBusy, setPowerupBusy] = useState('');
+  const [specialItemBusy, setSpecialItemBusy] = useState('');
   const [cosmeticBusy, setCosmeticBusy] = useState('');
   const [rewardBusy, setRewardBusy] = useState(0);
   const [rewardsMessage, setRewardsMessage] = useState('');
@@ -102,6 +127,12 @@ export default function VineGames() {
   const knifePending = useRef(false);
   const zombixRequests = useRef({});
   const zombixPending = useRef(false);
+  const powerupRequests = useRef({});
+  const powerupPending = useRef(false);
+  const specialItemRequests = useRef({});
+  const specialItemPending = useRef(false);
+  const survivalItemRequests = useRef({});
+  const survivalItemPending = useRef(false);
   const [input, setInput] = useState("");
   const [deck, setDeck] = useState([]);
   const [flipped, setFlipped] = useState([]);
@@ -172,6 +203,23 @@ export default function VineGames() {
   const token = localStorage.getItem("vine_token");
   const username = player.username || "";
   const points = useGamePoints({ token, username, progress, onSaved: () => setLeaderboardRevision((value) => value + 1) });
+  useEffect(() => {
+    const timer = window.setInterval(() => setSaleClock(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const saleActive = isNewYearSaleActive(saleClock) && wallet?.newYearSale?.active !== false;
+  const shopPrice = (price) => newYearSalePrice(price, saleClock);
+  const dedicationAnnouncementKey = username ? `vine_dedication_collection_announcement_v1:${username.toLowerCase()}` : '';
+  useEffect(() => {
+    if (!dedicationAnnouncementKey) return;
+    try { setShowDedicationAnnouncement(localStorage.getItem(dedicationAnnouncementKey) !== 'seen'); } catch { setShowDedicationAnnouncement(true); }
+  }, [dedicationAnnouncementKey]);
+  const dismissDedicationAnnouncement = () => {
+    if (dedicationAnnouncementKey) {
+      try { localStorage.setItem(dedicationAnnouncementKey, 'seen'); } catch { /* Keep the announcement dismissed for this visit. */ }
+    }
+    setShowDedicationAnnouncement(false);
+  };
   useEffect(() => {
     const controller = new AbortController();
     setWalletError(false);
@@ -286,6 +334,84 @@ export default function VineGames() {
     catch (error) { setShopMessage(error.message || 'Could not buy Zombix. Please try again.'); }
     finally { setZombixBuying(false); }
   };
+  const buyPowerup = async (item) => {
+    const product = POWERUPS.find((powerup) => powerup.id === item);
+    if (!product || powerupPending.current) return;
+    powerupPending.current = true;
+    setPowerupBusy(item);
+    setShopMessage('');
+    const requestId = powerupRequests.current[item] ||= createClientRequestId(`powerup-${item}`);
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/powerup`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item, requestId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || `Could not buy ${product.name}.`);
+      setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
+      delete powerupRequests.current[item];
+      setShopMessage(`${product.name} added to your Fruit Slice loadout.`);
+    } catch (error) {
+      setShopMessage(error.message || `Could not buy ${product.name}. Please try again.`);
+    } finally {
+      powerupPending.current = false;
+      setPowerupBusy('');
+    }
+  };
+  const updateSpecialItem = async (item, action = 'buy', explicitRequestId = '') => {
+    const product = SPECIAL_ITEMS.find((specialItem) => specialItem.id === item);
+    if (!product || specialItemPending.current) return null;
+    specialItemPending.current = true;
+    if (action === 'buy') setSpecialItemBusy(item);
+    const requestKey = `${action}:${item}`;
+    const requestId = explicitRequestId || (specialItemRequests.current[requestKey] ||= createClientRequestId(`special-${action}-${item}`));
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/special-item`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, item, requestId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || `Could not ${action} ${product.name}.`);
+      setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
+      delete specialItemRequests.current[requestKey];
+      if (action === 'buy') setShopMessage(`${product.name} added to your Fruit Slice loadout.`);
+      return data;
+    } finally {
+      specialItemPending.current = false;
+      if (action === 'buy') setSpecialItemBusy('');
+    }
+  };
+  const buySpecialItem = async (item) => {
+    try { await updateSpecialItem(item, 'buy'); }
+    catch (error) { setShopMessage(error.message || 'Could not add this item. Please try again.'); }
+  };
+  const updateSurvivalItem = async (item, action = 'buy', explicitRequestId = '') => {
+    const product = SURVIVAL_ITEMS.find((survivalItem) => survivalItem.id === item);
+    if (!product || survivalItemPending.current) return null;
+    survivalItemPending.current = true;
+    if (action === 'buy') setSpecialItemBusy(item);
+    const requestKey = `${action}:${item}`;
+    const requestId = explicitRequestId || (survivalItemRequests.current[requestKey] ||= createClientRequestId(`survival-${action}-${item}`));
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/survival-item`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, item, requestId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || `Could not ${action} ${product.name}.`);
+      setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
+      delete survivalItemRequests.current[requestKey];
+      if (action === 'buy') setShopMessage(`${product.name} loaded for SPESS Survival. Its collectible appears in your next eligible run.`);
+      return data;
+    } finally {
+      survivalItemPending.current = false;
+      if (action === 'buy') setSpecialItemBusy('');
+    }
+  };
+  const buySurvivalItem = async (item) => {
+    try { await updateSurvivalItem(item, 'buy'); }
+    catch (error) { setShopMessage(error.message || 'Could not add this SPESS Survival item. Please try again.'); }
+  };
   const cashLabel = wallet ? `VC$ ${wallet.balance.toLocaleString()}` : 'VC$ —';
 
 
@@ -327,6 +453,7 @@ export default function VineGames() {
     : game === 'slice' ? getFruitSliceCheckpoint(progress || {}).level
       : game === 'scramble' ? Number(progress?.scramble_level || 1)
         : game === 'warfare' ? Number(progress?.warfare_cleared || 0) + 1
+          : game === 'survival' ? Number(progress?.arcade?.survival?.state?.level || 1)
           : null;
   useEffect(() => {
     if (!game || !token) return undefined;
@@ -366,6 +493,7 @@ export default function VineGames() {
     return () => window.clearTimeout(timeout);
   }, [flipped]);
   const startRunner = () => { recordGamePlay('runner'); runnerSounds.current.setEnabled(runnerSoundOn); runnerSounds.current.unlock(); const initial = { score: 0, obstacle: 100, jumping: 0, over: false }; runnerRef.current = initial; setRunner(initial); setRunning(true); setGame("runner"); };
+  const startSurvival = () => { recordGamePlay('survival'); setGame('survival'); };
   const [recentMultiplayerGame, setRecentMultiplayerGame] = useState(null);
   const openRecentGame = (selected) => {
     if (selected.startsWith('multi-')) {
@@ -422,6 +550,15 @@ export default function VineGames() {
         <div className="vine-inventory-stat"><span aria-hidden="true">🧪</span><div><strong>{wallet.zombix?.remaining || 0}</strong><small>Zombix revives</small><em>Fruit Slice</em></div></div>
         <div className="vine-inventory-stat"><span aria-hidden="true">🔪</span><div><strong>{wallet.superKnife?.remaining || 0}</strong><small>Knife rounds</small><em>{wallet.superKnife?.equipped ? 'Equipped · Fruit Slice' : 'Fruit Slice'}</em></div></div>
         <div className="vine-inventory-stat"><span aria-hidden="true">✨</span><div><strong>{wallet.cosmetics?.owned?.length || 0}</strong><small>Cosmetics</small><em>{Object.values(wallet.cosmetics?.equipped || {}).filter(Boolean).length} equipped</em></div></div>
+        <div className="vine-inventory-powerups" aria-label="Fruit Slice power-ups">
+          {POWERUPS.map((item) => <div className="vine-inventory-powerup" key={item.id}><span aria-hidden="true">{item.icon}</span><strong>{wallet.powerups?.[item.walletKey] || 0}</strong><small>{item.name}</small></div>)}
+        </div>
+        <div className="vine-inventory-specials" aria-label="Fruit Slice dedication items">
+          {SPECIAL_ITEMS.map((item) => <div className="vine-inventory-special" key={item.id}><span aria-hidden="true">{item.icon}</span><strong>{wallet.specialItems?.[item.walletKey] || 0}</strong><small>{item.name}</small></div>)}
+        </div>
+        <div className="vine-inventory-specials" aria-label="SPESS Survival items">
+          {SURVIVAL_ITEMS.map((item) => <div className="vine-inventory-special" key={item.id}><span aria-hidden="true">{item.icon}</span><strong>{wallet.survivalItems?.[item.id] || 0}</strong><small>{item.name}</small></div>)}
+        </div>
       </div>}
     </section>
     <div className={`vine-games-wrap ${tab === 'solo' && !game ? 'vine-games-home' : ''}`}>
@@ -432,6 +569,15 @@ export default function VineGames() {
         <button type="button" className="vine-menu-sound" onClick={toggleMenuSound} aria-pressed={menuSoundOn}>{menuSoundOn ? '🔊 Arcade ambience on' : '🔇 Arcade ambience off'}</button>
         <details className="vine-games-level-info"><summary>How do stars work?</summary><p>Earn 2 progress points per Vine Word win; 1 per completed Memory Garden, Word Scramble, or Vine Warfare level; 1 per 10 Garden Builder points; and 1 for every 100 points in your Runner and Merge best scores. Stars unlock at 5, 15, 35, 65, and 100 progress points.</p></details>
       </div>
+      {showDedicationAnnouncement && <section className="vine-games-news" aria-labelledby="vine-dedication-news-title">
+        <div className="vine-games-news-heading"><span aria-hidden="true">✨</span><div><small>NEW FOR ARCADE REGULARS</small><h2 id="vine-dedication-news-title">Three dedication items just dropped</h2><p>Load them from Vine Shop before Fruit Slice. Their pickup fruits appear during your run.</p></div><button type="button" className="vine-games-news-close" onClick={dismissDedicationAnnouncement} aria-label="Dismiss new items announcement">✕</button></div>
+        <div className="vine-games-news-items">
+          <article><span aria-hidden="true">🗡️</span><div><strong>Yiga’s Dagger</strong><small>VC$ 10,000 · 15 points per slice for 30 seconds</small></div></article>
+          <article><span aria-hidden="true">⚔️</span><div><strong>Onah’s Dagger</strong><small>VC$ 15,000 · 16 points per slice for 30 seconds</small></div></article>
+          <article><span aria-hidden="true">🌧️</span><div><strong>Gideon’s Rain</strong><small>VC$ 40,000 · 2 uses · clears every item for 15 points each</small></div></article>
+        </div>
+        <div className="vine-games-news-actions"><button type="button" onClick={openShop}>Open Vine Shop ↗</button><button type="button" className="vine-games-news-dismiss" onClick={dismissDedicationAnnouncement}>Got it</button></div>
+      </section>}
       <p className="vine-leaderboard-note">Every game contributes to your lifetime arcade points. Scoring actions count during play, including unfinished rounds. Multiplayer adds the scores you earn on your turns.</p>
       <details className="vine-games-level-help"><summary>How leaderboard points work</summary><p>Fruit Slice, Runner, Merge, Hoops, and Blocks add the points you earn during play. Memory Garden adds one point per matched pair. Vine Word adds one point per newly found correct letter position each day. Word Scramble adds one point per letter in a solved word. Warfare adds one point per dodged bullet. Garden Builder adds one point for planting, watering, or growing, and ten for harvesting. Multiplayer adds your match scores. Existing saved progress gives you a starting balance.</p></details>
       {points.status && <p className="vine-leaderboard-note" role="status">{points.status}</p>}
@@ -444,6 +590,7 @@ export default function VineGames() {
         <button className="vine-game-card memory" onClick={() => startMemory(progress.memory_level)}><span>🌼</span><small>MATCH & GROW</small><strong>Memory Garden</strong><p>Find the pairs and grow through levels.</p><b>Level {progress.memory_level} →</b></button>
         <button className="vine-game-card runner" onClick={startRunner}><span>🏃</span><small>ONE-TAP ARCADE</small><strong>Vine Runner</strong><p>Jump the obstacles and beat your best.</p><b>Best: {progress.runner_best} →</b></button>
         <button className="vine-game-card garden" onClick={() => { recordGamePlay('garden'); setGame('garden'); }}><span>🌱</span><small>PLANT & GROW</small><strong>Garden Builder</strong><p>Grow flowers and earn garden points.</p><b>{progress.arcade?.garden?.best || 0} points →</b></button>
+        <button className="vine-game-card survival" onClick={startSurvival}><span>🧟</span><small>MAZE & SURVIVE</small><strong>SPESS Survival</strong><p>Run the maze, hold the line, and clear the Zex.</p><b>Level {progress.arcade?.survival?.state?.level || 1} · Best: {progress.arcade?.survival?.best || 0} →</b></button>
         </div>
         <details className="vine-games-coming-soon" open={comingSoonOpen} onToggle={(event) => setComingSoonOpen(event.currentTarget.open)}>
           <summary>Coming soon <span>{COMING_SOON_GAMES.length} games · {comingSoonOpen ? 'Tap to collapse' : 'Tap to expand'}</span></summary>
@@ -461,7 +608,8 @@ export default function VineGames() {
         {game === "scramble" && <WordScramble points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "warfare" && <VineWarfare points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "garden" && <GardenBuilder points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
-        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} sliceTrail={wallet?.cosmetics?.equipped?.trail || ''} superKnife={Boolean(wallet?.superKnife?.equipped)} knifeRemaining={wallet?.superKnife?.remaining || 0} onConsumeKnife={async (roundId) => Boolean((await requestKnife('consume', roundId)).knifeRound?.active)} zombixRemaining={wallet?.zombix?.remaining || 0} onRevive={() => updateZombix('revive')} onPrepareZombix={openShop} />}
+        {game === "survival" && <SpessSurvival progress={progress} save={save} saving={saving} pendingSave={pendingSave} points={points} survivalItems={wallet?.survivalItems || {}} onUseSurvivalItem={async (item) => { const key = `use:${item}`; const requestId = survivalItemRequests.current[key] ||= createClientRequestId(`survival-use-${item}`); const data = await updateSurvivalItem(item, 'use', requestId); if (!data?.usedSurvivalItem) throw new Error('Could not activate this SPESS Survival item.'); return data; }} />}
+        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} sliceTrail={wallet?.cosmetics?.equipped?.trail || ''} superKnife={Boolean(wallet?.superKnife?.equipped)} knifeRemaining={wallet?.superKnife?.remaining || 0} onConsumeKnife={async (roundId) => Boolean((await requestKnife('consume', roundId)).knifeRound?.active)} zombixRemaining={wallet?.zombix?.remaining || 0} onRevive={() => updateZombix('revive')} onPrepareZombix={openShop} specialItems={wallet?.specialItems || {}} onUseSpecialItem={async (item) => { const key = `use:${item}`; const requestId = specialItemRequests.current[key] ||= createClientRequestId(`special-use-${item}`); const data = await updateSpecialItem(item, 'use', requestId); if (!data?.usedSpecialItem) throw new Error('Could not activate this item. Please try again.'); return data; }} onExitGame={() => { setRunning(false); setGame(''); }} />}
         {game === "stack" && <VineStack points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "hoops" && <VineHoops points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "blocks" && <VineBlocks points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
@@ -469,23 +617,67 @@ export default function VineGames() {
       {tab === 'shop' && <section className="vine-games-shop" aria-labelledby="vine-shop-title">
         <div className="vine-shop-heading"><span className="vine-shop-icon" aria-hidden="true">🛍️</span><div><h2 id="vine-shop-title">Vine Shop</h2><p>Your play earns a little more.</p></div></div>
         <div className="vine-shop-balance"><span>Your Vine Cash</span><strong>{cashLabel}</strong><small>Every 10 lifetime leaderboard points earns VC$10.</small></div>
+        {saleActive && <section className="vine-shop-sale-banner" aria-label="New Year Sale"><span className="vine-shop-sale-burst" aria-hidden="true">🎆</span><div><small>NEW YEAR SALE · LIMITED DROP</small><h3>Power up for half price</h3><p>Every Vine Shop item is 50% off through {NEW_YEAR_SALE_END_LABEL}.</p></div><strong>50%<small>OFF</small></strong></section>}
         {walletError ? <p role="status">Couldn’t load your balance. <button type="button" onClick={() => setWalletRetry((value) => value + 1)}>Retry</button></p> : !wallet ? <p role="status">Loading Vine Cash…</p> : <p>{wallet.score.toLocaleString()} saved arcade points · {10 - wallet.score % 10} points to your next VC$10.</p>}
         <div className="vine-shop-cosmetic-heading"><h3>In Game Items</h3></div>
         <div className="vine-shop-products">
         <article className="vine-shop-item">
           <div className="vine-shop-item-art" aria-hidden="true">🔪<span>×2 · 3 USES</span></div>
-          <div className="vine-shop-item-copy"><small>FRUIT SLICE · 3-ROUND BOOST</small><h3>Super Knife</h3><p>Double slice points for three rounds. One use starts with your first fruit; Zombix revives keep the same boost.</p><strong className="vine-shop-item-price">VC$ 3,000</strong><span className="vine-shop-knife-uses">{wallet?.superKnife?.remaining || 0} / 3 rounds remaining</span></div>
-          <button type="button" className="vine-shop-buy" disabled={shopBusy || !wallet || walletError || (!wallet.superKnife?.owned && wallet.balance < 3000)} onClick={() => updateKnife(!wallet.superKnife?.owned ? 'buy' : wallet.superKnife.equipped ? 'unequip' : 'equip')}>
+          <div className="vine-shop-item-copy"><small>FRUIT SLICE · 3-ROUND BOOST</small><h3>Super Knife</h3><p>Double slice points for three rounds. One use starts with your first fruit; Zombix revives keep the same boost.</p><strong className="vine-shop-item-price"><VineShopPrice price={3000} saleActive={saleActive} /></strong><span className="vine-shop-knife-uses">{wallet?.superKnife?.remaining || 0} / 3 rounds remaining</span></div>
+          <button type="button" className="vine-shop-buy" disabled={shopBusy || !wallet || walletError || (!wallet.superKnife?.owned && wallet.balance < shopPrice(3000))} onClick={() => updateKnife(!wallet.superKnife?.owned ? 'buy' : wallet.superKnife.equipped ? 'unequip' : 'equip')}>
             {shopBusy ? 'Saving…' : !wallet?.superKnife?.owned ? 'Buy & equip' : wallet.superKnife.equipped ? '✓ Equipped · Unequip' : 'Equip Super Knife'}
           </button>
-          {wallet && !wallet.superKnife?.owned && wallet.balance < 3000 && <small className="vine-shop-item-shortfall">Earn VC$ {(3000 - wallet.balance).toLocaleString()} more to unlock.</small>}
+          {wallet && !wallet.superKnife?.owned && wallet.balance < shopPrice(3000) && <small className="vine-shop-item-shortfall">Earn VC$ {(shopPrice(3000) - wallet.balance).toLocaleString()} more to unlock.</small>}
         </article>
         <article className="vine-shop-item vine-shop-zombix">
           <div className="vine-shop-item-art" aria-hidden="true">🧪<span>2 LIVES</span></div>
-          <div className="vine-shop-item-copy"><small>FRUIT SLICE · PRE-RUN LOADOUT</small><h3>Zombix</h3><p>Load two revives before you start Fruit Slice. Revives keep your score; timed runs get 15 extra seconds. Purchases are disabled during a run.</p><strong className="vine-shop-item-price">VC$ 1,500</strong><span className="vine-shop-zombix-uses">{wallet?.zombix?.remaining || 0} / 2 revives loaded</span></div>
-          <button type="button" className="vine-shop-buy" disabled={shopBusy || zombixBuying || !wallet || walletError || wallet.zombix?.remaining > 0 || wallet.balance < 1500} onClick={buyZombix}>{zombixBuying ? 'Loading…' : wallet?.zombix?.remaining > 0 ? `${wallet.zombix.remaining} revives loaded` : 'Load Zombix · 2 revives'}</button>
-          {wallet && !wallet.zombix?.remaining && wallet.balance < 1500 && <small className="vine-shop-item-shortfall">Earn VC$ {(1500 - wallet.balance).toLocaleString()} more to unlock.</small>}
+          <div className="vine-shop-item-copy"><small>FRUIT SLICE · PRE-RUN LOADOUT</small><h3>Zombix</h3><p>Load two revives before you start Fruit Slice. Revives keep your score; timed runs get 15 extra seconds. Purchases are disabled during a run.</p><strong className="vine-shop-item-price"><VineShopPrice price={1500} saleActive={saleActive} /></strong><span className="vine-shop-zombix-uses">{wallet?.zombix?.remaining || 0} / 2 revives loaded</span></div>
+          <button type="button" className="vine-shop-buy" disabled={shopBusy || zombixBuying || !wallet || walletError || wallet.zombix?.remaining > 0 || wallet.balance < shopPrice(1500)} onClick={buyZombix}>{zombixBuying ? 'Loading…' : wallet?.zombix?.remaining > 0 ? `${wallet.zombix.remaining} revives loaded` : 'Load Zombix · 2 revives'}</button>
+          {wallet && !wallet.zombix?.remaining && wallet.balance < shopPrice(1500) && <small className="vine-shop-item-shortfall">Earn VC$ {(shopPrice(1500) - wallet.balance).toLocaleString()} more to unlock.</small>}
         </article>
+        </div>
+        <div className="vine-shop-cosmetic-heading vine-shop-powerup-heading"><h3>Fruit Slice power-ups</h3><p>Load these before you start a run. Each purchase adds one use to your inventory.</p></div>
+        <div className="vine-shop-products vine-shop-powerups">
+          {POWERUPS.map((item) => {
+            const count = wallet?.powerups?.[item.walletKey] || 0;
+            const currentPrice = shopPrice(item.price);
+            const canBuy = wallet && !walletError && wallet.balance >= currentPrice;
+            return <article className={`vine-shop-item vine-shop-powerup vine-shop-powerup-${item.id}`} key={item.id}>
+              <div className="vine-shop-item-art" aria-hidden="true">{item.icon}<span>1 USE</span></div>
+              <div className="vine-shop-item-copy"><small>{item.kind}</small><h3>{item.name}</h3><p>{item.description}</p><strong className="vine-shop-item-price"><VineShopPrice price={item.price} saleActive={saleActive} /></strong><span className="vine-shop-powerup-uses">{count} in inventory</span></div>
+              <button type="button" className="vine-shop-buy" disabled={!canBuy || Boolean(powerupBusy)} onClick={() => buyPowerup(item.id)}>{powerupBusy === item.id ? 'Adding…' : `Buy ${item.name}`}</button>
+              {wallet && !canBuy && wallet.balance < currentPrice && <small className="vine-shop-item-shortfall">Earn VC$ {(currentPrice - wallet.balance).toLocaleString()} more to unlock.</small>}
+            </article>;
+          })}
+        </div>
+        <div className="vine-shop-cosmetic-heading vine-shop-special-heading"><h3>Dedication collection</h3><p>Special items for the players already grinding the Vine Arcade. Each one appears as a tappable fruit during Fruit Slice.</p></div>
+        <div className="vine-shop-products vine-shop-specials">
+          {SPECIAL_ITEMS.map((item) => {
+            const count = wallet?.specialItems?.[item.walletKey] || 0;
+            const currentPrice = shopPrice(item.price);
+            const canBuy = wallet && !walletError && wallet.balance >= currentPrice;
+            return <article className={`vine-shop-item vine-shop-special vine-shop-special-${item.id}`} key={item.id}>
+              <div className="vine-shop-item-art" aria-hidden="true">{item.icon}<span>{item.id === 'gideons-rain' ? '2 USES' : '1 USE'}</span></div>
+              <div className="vine-shop-item-copy"><small>{item.kind}</small><h3>{item.name}</h3><p>{item.description}</p><strong className="vine-shop-item-price"><VineShopPrice price={item.price} saleActive={saleActive} /></strong><span className="vine-shop-special-uses">{count} in inventory</span></div>
+              <button type="button" className="vine-shop-buy" disabled={!canBuy || Boolean(specialItemBusy)} onClick={() => buySpecialItem(item.id)}>{specialItemBusy === item.id ? 'Adding…' : `Buy ${item.name}`}</button>
+              {wallet && !canBuy && wallet.balance < currentPrice && <small className="vine-shop-item-shortfall">Earn VC$ {(currentPrice - wallet.balance).toLocaleString()} more to unlock.</small>}
+            </article>;
+          })}
+        </div>
+        <div className="vine-shop-cosmetic-heading vine-shop-special-heading"><h3>SPESS Survival loadout</h3><p>Unlocks after Survival Level 5. Each purchase becomes a collectible in your next eligible run.</p></div>
+        <div className="vine-shop-products vine-shop-specials vine-shop-survival-items">
+          {SURVIVAL_ITEMS.map((item) => {
+            const count = wallet?.survivalItems?.[item.id] || 0;
+            const unlocked = Boolean(wallet?.survival?.unlocked);
+            const currentPrice = shopPrice(item.price);
+            const canBuy = unlocked && wallet && !walletError && wallet.balance >= currentPrice;
+            return <article className={`vine-shop-item vine-shop-special vine-shop-survival-item vine-shop-survival-${item.id}`} key={item.id}>
+              <div className="vine-shop-item-art" aria-hidden="true">{item.icon}<span>1 COLLECTIBLE</span></div>
+              <div className="vine-shop-item-copy"><small>{item.kind}</small><h3>{item.name}</h3><p>{item.description}</p><strong className="vine-shop-item-price"><VineShopPrice price={item.price} saleActive={saleActive} /></strong><span className="vine-shop-special-uses">{count} in inventory</span></div>
+              <button type="button" className="vine-shop-buy" disabled={!canBuy || Boolean(specialItemBusy)} onClick={() => buySurvivalItem(item.id)}>{!unlocked ? 'Unlock at Level 5' : specialItemBusy === item.id ? 'Adding…' : `Buy ${item.name}`}</button>
+              {unlocked && wallet && !canBuy && wallet.balance < currentPrice && <small className="vine-shop-item-shortfall">Earn VC$ {(currentPrice - wallet.balance).toLocaleString()} more to unlock.</small>}
+            </article>;
+          })}
         </div>
         <div className="vine-shop-cosmetic-heading"><h3>Cosmetics</h3><p>Player frames, name effects, and Fruit Slice trails.</p></div>
         <div className="vine-shop-products vine-shop-cosmetics">
@@ -499,10 +691,11 @@ export default function VineGames() {
           ].map((item) => {
             const owned = wallet?.cosmetics?.owned?.includes(item.id);
             const active = wallet?.cosmetics?.equipped?.[item.slot] === item.id;
+            const currentPrice = shopPrice(item.price);
             return <article className="vine-shop-item vine-shop-cosmetic" key={item.id}>
               <div className="vine-shop-item-art" aria-hidden="true">{item.icon}</div>
-              <div className="vine-shop-item-copy"><small>{item.kind}</small><h3>{item.name}</h3><p>Personalize your Vine Games look.</p><strong className="vine-shop-item-price">{owned ? 'Owned' : `VC$ ${item.price.toLocaleString()}`}</strong></div>
-              <button type="button" className="vine-shop-buy" disabled={!wallet || walletError || Boolean(cosmeticBusy) || (!owned && wallet.balance < item.price)} onClick={() => updateCosmetic(item.id, owned ? active ? 'unequip' : 'equip' : 'buy')}>{cosmeticBusy === item.id ? 'Saving…' : active ? '✓ Equipped · Remove' : owned ? 'Equip' : 'Buy cosmetic'}</button>
+              <div className="vine-shop-item-copy"><small>{item.kind}</small><h3>{item.name}</h3><p>Personalize your Vine Games look.</p><strong className="vine-shop-item-price">{owned ? 'Owned' : <VineShopPrice price={item.price} saleActive={saleActive} />}</strong></div>
+              <button type="button" className="vine-shop-buy" disabled={!wallet || walletError || Boolean(cosmeticBusy) || (!owned && wallet.balance < currentPrice)} onClick={() => updateCosmetic(item.id, owned ? active ? 'unequip' : 'equip' : 'buy')}>{cosmeticBusy === item.id ? 'Saving…' : active ? '✓ Equipped · Remove' : owned ? 'Equip' : 'Buy cosmetic'}</button>
             </article>;
           })}
         </div>

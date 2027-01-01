@@ -6,7 +6,7 @@ import { groupRecentPlays, relativePlayTime } from './recentPlayersUtils';
 import VineGamesVerifiedBadge from '../components/VineGamesVerifiedBadge';
 
 const API = import.meta.env.VITE_API_BASE || 'http://localhost:5001';
-const GAMES = { word: ['🔤', 'Vine Word'], memory: ['🌼', 'Memory Garden'], runner: ['🏃', 'Vine Runner'], merge: ['🍃', 'Vine Merge'], scramble: ['🔠', 'Word Scramble'], warfare: ['🎯', 'Vine Warfare'], garden: ['🌱', 'Garden Builder'], slice: ['🍉', 'Fruit Slice'], stack: ['🧱', 'Vine Stack'], hoops: ['🏀', 'Vine Hoops'], blocks: ['🧩', 'Vine Blocks'], 'multi-archery': ['🏹', 'Vine Archery'], 'multi-penalty': ['⚽', 'Penalty Shootout'], 'multi-word': ['🔠', 'Word Duel'] };
+const GAMES = { word: ['🔤', 'Vine Word'], memory: ['🌼', 'Memory Garden'], runner: ['🏃', 'Vine Runner'], merge: ['🍃', 'Vine Merge'], scramble: ['🔠', 'Word Scramble'], warfare: ['🎯', 'Vine Warfare'], garden: ['🌱', 'Garden Builder'], slice: ['🍉', 'Fruit Slice'], survival: ['🧟', 'SPESS Survival'], stack: ['🧱', 'Vine Stack'], hoops: ['🏀', 'Vine Hoops'], blocks: ['🧩', 'Vine Blocks'], 'multi-archery': ['🏹', 'Vine Archery'], 'multi-penalty': ['⚽', 'Penalty Shootout'], 'multi-word': ['🔠', 'Word Duel'] };
 
 export default function VineRecentPlayers({ token, onOpenGame }) {
   const [filter, setFilter] = useState('all');

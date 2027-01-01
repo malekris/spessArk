@@ -102,6 +102,10 @@ export const deriveOperationalTerm = (calendarPayload, date = new Date()) => {
 
   if (!sortedEntries.length) return "Term 1";
 
+  // A new academic year's first term may not have started yet. Do not walk
+  // through all future entries and incorrectly report the final term.
+  if (date < sortedEntries[0].fromDate) return "Term 1";
+
   let lastSeenTerm = "Term 1";
 
   for (const entry of sortedEntries) {

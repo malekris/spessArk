@@ -3181,6 +3181,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (!activeSection || !detailSectionRef.current) return;
+    if (window.matchMedia?.("(max-width: 700px)").matches) return;
     window.requestAnimationFrame(() => {
       detailSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -5968,6 +5969,90 @@ export default function AdminDashboard() {
 
       </header>
 
+      <section className="admin-mobile-shell" aria-label="Mobile admin tools">
+        <header className="admin-mobile-header">
+          <div className="admin-mobile-brand">
+            <span className="admin-mobile-brand-mark" aria-hidden="true">A</span>
+            <div>
+              <strong>SPESS ARK</strong>
+              <span>Admin dashboard</span>
+            </div>
+          </div>
+          <div className="admin-mobile-header-actions">
+            <button
+              type="button"
+              className="admin-mobile-design-button"
+              onClick={() => openAdminSettings("password")}
+              aria-label="Open admin design and settings"
+            >
+              Design
+            </button>
+            <button
+              type="button"
+              className="admin-mobile-logout-button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </div>
+        </header>
+
+        <div className="admin-mobile-intro">
+          <span className="admin-mobile-eyebrow">Mobile workspace</span>
+          <h1>What needs your attention?</h1>
+          <p>Three focused tools for the work you do most on the move.</p>
+        </div>
+
+        <nav className="admin-mobile-tool-list" aria-label="Admin tools">
+          {[
+            {
+              section: "Audit Log",
+              label: "Audit Log",
+              description: "Review system actions and changes.",
+              icon: "AUD",
+            },
+            {
+              section: "Assessment Submission Tracker",
+              label: "Submission Tracker",
+              description: "See missing and submitted assessments.",
+              icon: "TRK",
+              badge: pendingWorkByCard["Assessment Submission Tracker"],
+            },
+            {
+              section: "Assign Subjects",
+              label: "Assign Teachers",
+              description: "Link teachers to classes and subjects.",
+              icon: "AST",
+            },
+          ].map((tool) => (
+            <button
+              key={tool.section}
+              type="button"
+              className={`admin-mobile-tool ${activeSection === tool.section ? "is-active" : ""}`}
+              onClick={() => handleCardClick({ title: tool.section, subtitle: tool.description }, { toggle: false })}
+              aria-current={activeSection === tool.section ? "page" : undefined}
+            >
+              <span className="admin-mobile-tool-icon" aria-hidden="true">{tool.icon}</span>
+              <span className="admin-mobile-tool-copy">
+                <strong>{tool.label}</strong>
+                <small>{tool.description}</small>
+              </span>
+              {tool.badge && (
+                <span className="admin-mobile-tool-badge">
+                  {tool.badge.count}
+                </span>
+              )}
+              <span className="admin-mobile-tool-arrow" aria-hidden="true">›</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="admin-mobile-status" role="status">
+          <span className="admin-mobile-status-dot" aria-hidden="true" />
+          {activeSection ? `Open: ${activeSection === "Assign Subjects" ? "Assign Teachers" : activeSection}` : "Ready for admin work"}
+        </div>
+      </section>
+
       <main className="admin-main">
       <section className="admin-heading">
   <h1>Admin Dashboard</h1>
@@ -6641,7 +6726,12 @@ export default function AdminDashboard() {
           ))}
         </section>
 
-        <section ref={detailSectionRef} className="admin-section">{renderSectionContent()}</section>
+        <section
+          ref={detailSectionRef}
+          className={`admin-section ${activeSection ? "is-open" : "is-empty"}`}
+        >
+          {renderSectionContent()}
+        </section>
       </main>
 
       {commandSearchOpen && (

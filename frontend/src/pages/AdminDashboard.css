@@ -7466,3 +7466,351 @@
   border-color: rgba(71, 85, 105, 0.28);
   color: #0f172a;
 }
+
+/* Focused mobile admin workspace. Desktop keeps the full dashboard above. */
+.admin-mobile-shell {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .admin-root {
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background:
+      radial-gradient(circle at 100% 0%, rgba(14, 165, 233, 0.16), transparent 34%),
+      linear-gradient(180deg, #071225 0%, #020617 42%, #01030a 100%);
+  }
+
+  .admin-nav {
+    display: none;
+  }
+
+  .admin-mobile-shell {
+    display: block;
+    padding: 0 0.9rem 1.15rem;
+  }
+
+  .admin-mobile-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 68px;
+    margin: 0 -0.9rem;
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px solid rgba(96, 165, 250, 0.16);
+    background: rgba(4, 10, 24, 0.9);
+    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.32);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+
+  .admin-mobile-brand,
+  .admin-mobile-header-actions,
+  .admin-mobile-status,
+  .admin-mobile-tool {
+    display: flex;
+    align-items: center;
+  }
+
+  .admin-mobile-brand {
+    min-width: 0;
+    gap: 0.6rem;
+  }
+
+  .admin-mobile-brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    border-radius: 10px;
+    background: linear-gradient(145deg, rgba(14, 165, 233, 0.3), rgba(37, 99, 235, 0.16));
+    color: #7dd3fc;
+    font-size: 0.85rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    box-shadow: 0 0 18px rgba(14, 165, 233, 0.16);
+  }
+
+  .admin-mobile-brand div {
+    min-width: 0;
+  }
+
+  .admin-mobile-brand strong,
+  .admin-mobile-brand span {
+    display: block;
+  }
+
+  .admin-mobile-brand strong {
+    overflow: hidden;
+    color: #f8fafc;
+    font-size: 0.82rem;
+    letter-spacing: 0.14em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .admin-mobile-brand div > span {
+    margin-top: 0.14rem;
+    color: #94a3b8;
+    font-size: 0.68rem;
+  }
+
+  .admin-mobile-header-actions {
+    flex: 0 0 auto;
+    gap: 0.42rem;
+  }
+
+  .admin-mobile-design-button,
+  .admin-mobile-logout-button {
+    min-height: 36px;
+    padding: 0.5rem 0.72rem;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 0.68rem;
+    font-weight: 850;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+  }
+
+  .admin-mobile-design-button {
+    border: 1px solid rgba(125, 211, 252, 0.32);
+    background: rgba(14, 116, 144, 0.16);
+    color: #bae6fd;
+  }
+
+  .admin-mobile-logout-button {
+    border: 1px solid rgba(248, 113, 113, 0.42);
+    background: rgba(127, 29, 29, 0.24);
+    color: #fecaca;
+  }
+
+  .admin-mobile-design-button:hover,
+  .admin-mobile-design-button:focus-visible,
+  .admin-mobile-logout-button:hover,
+  .admin-mobile-logout-button:focus-visible {
+    transform: translateY(-1px);
+    outline: none;
+  }
+
+  .admin-mobile-design-button:hover,
+  .admin-mobile-design-button:focus-visible {
+    border-color: rgba(125, 211, 252, 0.68);
+    background: rgba(14, 116, 144, 0.3);
+  }
+
+  .admin-mobile-logout-button:hover,
+  .admin-mobile-logout-button:focus-visible {
+    border-color: rgba(248, 113, 113, 0.72);
+    background: rgba(127, 29, 29, 0.42);
+  }
+
+  .admin-mobile-intro {
+    padding: 1.45rem 0.15rem 1rem;
+  }
+
+  .admin-mobile-eyebrow {
+    color: #38bdf8;
+    font-size: 0.68rem;
+    font-weight: 850;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .admin-mobile-intro h1 {
+    margin: 0.45rem 0 0;
+    color: #f8fafc;
+    font-size: clamp(1.35rem, 7vw, 1.8rem);
+    letter-spacing: 0;
+    line-height: 1.12;
+  }
+
+  .admin-mobile-intro p {
+    max-width: 31rem;
+    margin: 0.5rem 0 0;
+    color: #94a3b8;
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+
+  .admin-mobile-tool-list {
+    display: grid;
+    gap: 0.68rem;
+  }
+
+  .admin-mobile-tool {
+    width: 100%;
+    min-height: 78px;
+    gap: 0.72rem;
+    padding: 0.82rem 0.78rem;
+    border: 1px solid rgba(96, 165, 250, 0.2);
+    border-radius: 15px;
+    background:
+      linear-gradient(145deg, rgba(15, 23, 42, 0.94), rgba(7, 16, 33, 0.86));
+    color: #e2e8f0;
+    text-align: left;
+    box-shadow:
+      0 12px 26px rgba(2, 6, 23, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: transform 140ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+  }
+
+  .admin-mobile-tool:hover,
+  .admin-mobile-tool:focus-visible,
+  .admin-mobile-tool.is-active {
+    border-color: rgba(56, 189, 248, 0.62);
+    background:
+      linear-gradient(145deg, rgba(14, 116, 144, 0.3), rgba(15, 23, 42, 0.94));
+    box-shadow:
+      0 15px 30px rgba(2, 6, 23, 0.34),
+      0 0 0 3px rgba(56, 189, 248, 0.08);
+    outline: none;
+    transform: translateY(-1px);
+  }
+
+  .admin-mobile-tool-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(125, 211, 252, 0.32);
+    border-radius: 12px;
+    background: rgba(14, 165, 233, 0.16);
+    color: #7dd3fc;
+    font-size: 0.62rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+  }
+
+  .admin-mobile-tool:nth-child(2) .admin-mobile-tool-icon {
+    border-color: rgba(251, 191, 36, 0.38);
+    background: rgba(180, 83, 9, 0.2);
+    color: #fde68a;
+  }
+
+  .admin-mobile-tool:nth-child(3) .admin-mobile-tool-icon {
+    border-color: rgba(52, 211, 153, 0.34);
+    background: rgba(5, 150, 105, 0.18);
+    color: #a7f3d0;
+  }
+
+  .admin-mobile-tool-copy {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .admin-mobile-tool-copy strong,
+  .admin-mobile-tool-copy small {
+    display: block;
+  }
+
+  .admin-mobile-tool-copy strong {
+    color: #f8fafc;
+    font-size: 0.94rem;
+    line-height: 1.25;
+  }
+
+  .admin-mobile-tool-copy small {
+    margin-top: 0.25rem;
+    color: #94a3b8;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  .admin-mobile-tool-badge {
+    min-width: 26px;
+    padding: 0.28rem 0.4rem;
+    border: 1px solid rgba(248, 113, 113, 0.34);
+    border-radius: 999px;
+    background: rgba(127, 29, 29, 0.3);
+    color: #fecaca;
+    font-size: 0.68rem;
+    font-weight: 900;
+    text-align: center;
+  }
+
+  .admin-mobile-tool-arrow {
+    flex: 0 0 auto;
+    color: #64748b;
+    font-size: 1.5rem;
+    font-weight: 300;
+    line-height: 1;
+  }
+
+  .admin-mobile-status {
+    gap: 0.45rem;
+    margin: 0.9rem 0 0;
+    padding: 0.68rem 0.75rem;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 11px;
+    background: rgba(15, 23, 42, 0.46);
+    color: #94a3b8;
+    font-size: 0.72rem;
+  }
+
+  .admin-mobile-status-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: #34d399;
+    box-shadow: 0 0 12px rgba(52, 211, 153, 0.75);
+  }
+
+  .admin-main {
+    padding: 0 0.9rem 2rem;
+  }
+
+  .admin-main > .admin-heading,
+  .admin-main > .admin-tool-shelf,
+  .admin-main > .admin-grid {
+    display: none;
+  }
+
+  .admin-main > .admin-section {
+    margin-top: 0;
+  }
+
+  .admin-main > .admin-section.is-empty {
+    display: none;
+  }
+
+  .admin-main > .admin-section.is-open .panel {
+    margin-top: 0.25rem;
+    padding: 1rem 0.82rem 1.1rem;
+    border-radius: 15px;
+    box-shadow: 0 18px 38px rgba(2, 6, 23, 0.5);
+  }
+
+  .admin-main > .admin-section.is-open .panel-header {
+    gap: 0.8rem;
+    align-items: flex-start;
+  }
+
+  .admin-main > .admin-section.is-open .panel-header h2 {
+    font-size: 1.08rem;
+    line-height: 1.25;
+  }
+
+  .admin-main > .admin-section.is-open .panel-header p {
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+
+  .admin-main > .admin-section.is-open .panel-close {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}

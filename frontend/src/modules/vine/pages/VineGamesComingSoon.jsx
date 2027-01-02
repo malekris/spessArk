@@ -34,6 +34,8 @@ const SPECIAL_ITEMS = [
   { id: 'onahs-dagger', walletKey: 'onahsDagger', name: "Onah's Dagger", icon: '⚔️', price: 15000, kind: 'PLAYER DEDICATION · 30 SECONDS', description: 'Tap its fruit during a run to score 16 points per slice for 30 seconds.' },
   { id: 'gideons-rain', walletKey: 'gideonsRain', name: "Gideon's Rain", icon: '🌧️', price: 40000, kind: 'PLAYER DEDICATION · 2 USES', description: 'Tap its fruit to clear every item on screen, including bombs, for 15 points each.' },
 ];
+const formatArcadeScore = (score) => Number(score || 0).toLocaleString();
+const arcadeAvatarInitial = (entry) => String(entry.display_name || entry.username || '?').trim().charAt(0).toUpperCase() || '?';
 const SURVIVAL_ITEMS = [
   { id: 'kayabwexin', name: 'Kayabwexin', icon: '💊', price: 50000, kind: 'SPESS SURVIVAL · ARMOUR', description: 'A strong pill that absorbs three Zex bites after its collectible is tapped.' },
   { id: 'guardianAngel', name: 'Guardian Angel', icon: '👼', price: 60000, kind: 'SPESS SURVIVAL · 30 SECONDS', description: 'A guardian appears and destroys every Zex for 30 seconds, including new arrivals.' },
@@ -84,7 +86,7 @@ function GamesLeaderboard({ token, revision }) {
   }, [token, revision, retry]);
   return <section className="vine-games-leaderboard" aria-labelledby="vine-leaderboard-title" tabIndex={0}>
     <div className="vine-leaderboard-heading"><div><span>THE VINE ARCADE</span><h2 id="vine-leaderboard-title">Leaderboard 🏆</h2><p>Lifetime points earned across all Vine Games.</p></div><span className="vine-leaderboard-badge">TOP 20</span></div>
-    {state === "loading" ? <p className="vine-leaderboard-empty" role="status">Loading scores…</p> : state === "error" ? <p className="vine-leaderboard-empty" role="status">Couldn’t load scores. <button onClick={() => setRetry((value) => value + 1)}>Try again</button></p> : entries.length === 0 ? <p className="vine-leaderboard-empty">No scores yet. Be the first to play! 🌱</p> : <ol className="vine-leaderboard-list">{entries.map((entry, index) => <li key={entry.username}><span className="vine-leaderboard-rank">{index + 1}</span><Link className="vine-leaderboard-player" to={`/vine/u/${encodeURIComponent(entry.username)}`}><span className="vine-leaderboard-avatar">{entry.avatar_url ? <img src={entry.avatar_url.startsWith("http") ? entry.avatar_url : `${API}${entry.avatar_url}`} alt="" /> : (entry.display_name || entry.username).charAt(0).toUpperCase()}</span><span><span className="vine-games-player-name"><strong>{entry.display_name}</strong><VineGamesVerifiedBadge player={entry} /><VineGamesRank score={entry.score} /></span><small>@{entry.username}</small></span></Link><span className="vine-leaderboard-score"><strong>{entry.score}</strong><small>{entry.game === "all" ? "Total arcade points" : labels[entry.game] || "score"}</small></span></li>)}</ol>}
+    {state === "loading" ? <p className="vine-leaderboard-empty" role="status">Loading scores…</p> : state === "error" ? <p className="vine-leaderboard-empty" role="status">Couldn’t load scores. <button onClick={() => setRetry((value) => value + 1)}>Try again</button></p> : entries.length === 0 ? <p className="vine-leaderboard-empty">No scores yet. Be the first to play! 🌱</p> : <ol className="vine-leaderboard-list">{entries.map((entry, index) => <li key={entry.username}><span className="vine-leaderboard-rank">{index + 1}</span><Link className="vine-leaderboard-player" to={`/vine/u/${encodeURIComponent(entry.username)}`}><span className={`vine-leaderboard-avatar${entry.avatar_url ? '' : ' is-default'}`}>{entry.avatar_url ? <img src={entry.avatar_url.startsWith("http") ? entry.avatar_url : `${API}${entry.avatar_url}`} alt="" /> : <><span aria-hidden="true">🌿</span><strong aria-hidden="true">{arcadeAvatarInitial(entry)}</strong></>}</span><span><span className="vine-games-player-name"><strong>{entry.display_name || entry.username || 'Vine player'}</strong><VineGamesVerifiedBadge player={entry} /><VineGamesRank score={entry.score} /></span><small>@{entry.username}</small></span></Link><span className="vine-leaderboard-score"><strong>{formatArcadeScore(entry.score)}</strong><small>{entry.game === "all" ? "Total arcade points" : labels[entry.game] || "score"}</small></span></li>)}</ol>}
     <p className="vine-leaderboard-note">Points from every game add to your total. Earn a coloured rank badge for every 10,000 points. Visible public accounts only. Scores are player-reported and not yet verified.</p>
   </section>;
 }
@@ -201,6 +203,14 @@ export default function VineGames() {
     };
   }, []);
   const token = localStorage.getItem("vine_token");
+  useEffect(() => {
+    if (!token) return;
+    void fetch(`${API}/api/vine/games/open`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      keepalive: true,
+    }).catch(() => {});
+  }, [token]);
   const username = player.username || "";
   const points = useGamePoints({ token, username, progress, onSaved: () => setLeaderboardRevision((value) => value + 1) });
   useEffect(() => {

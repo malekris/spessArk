@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import ImageCarousel from "./ImageCarousel";
 import MiniProfileCard from "../components/MiniProfileCard";
 import GifPickerModal from "../components/GifPickerModal";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import { createPortal } from "react-dom";
 import useNearScreen from "../../../hooks/useNearScreen";
 
@@ -20,6 +21,30 @@ const getSuggestedReplies = (content = "") => {
   return ["I relate to this", "Tell me more", "This is beautiful ✨"];
 };
 const DEFAULT_AVATAR = "/default-avatar.png";
+const PUBLIC_SYSTEM_USERNAMES = new Set([
+  "vine guardian",
+  "vine_guardian",
+  "vine news",
+  "vine_news",
+  "vine arcade",
+  "vine_arcade",
+]);
+
+const getVineProfilePath = (username, userLike = null) => {
+  const value = String(username || "").trim();
+  const badgeType = String(userLike?.badge_type || "").trim().toLowerCase();
+  const isPublicSystemAccount =
+    PUBLIC_SYSTEM_USERNAMES.has(value.toLowerCase()) ||
+    badgeType === "arcade" ||
+    badgeType === "guardian" ||
+    badgeType === "news";
+  // System accounts have a public profile for logged-out visitors, but an
+  // authenticated Vine session should keep its normal protected interactions
+  // (follow, DM, guestbook, and account state) when opening the profile.
+  const hasVineSession = typeof window !== "undefined" && Boolean(window.localStorage?.getItem("vine_token"));
+  const route = isPublicSystemAccount && !hasVineSession ? "u" : "profile";
+  return `/vine/${route}/${encodeURIComponent(value)}`;
+};
 const ORIGIN = API.replace(/\/api$/, "");
 const SHARE_PREVIEW_VERSION = "20260403";
 const POST_REACTIONS = [
@@ -172,7 +197,7 @@ const renderMentions = (text, navigate) => {
           onClick={(e) => {
             e.stopPropagation();
             if (isAllMention) return;
-            navigate(`/vine/profile/${username}`);
+            navigate(getVineProfilePath(username));
           }}
         >
           {part}
@@ -352,6 +377,7 @@ function VinePostCard({
     ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(currentUser?.username || "").toLowerCase());
   const currentUserAvatar = currentUser?.avatar_url || currentUser?.profile_picture || currentUser?.profile_image || currentUser?.photo_url || currentUser?.avatar || DEFAULT_AVATAR;
   const isGuardianPost = ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(post.username || "").toLowerCase());
+  const isArcadePost = String(post?.badge_type || "").toLowerCase() === "arcade" || ["vine arcade", "vine_arcade"].includes(String(post.username || "").toLowerCase());
   const isCommunityInteractionLocked = Boolean(communityInteractionLocked) && Number(post.community_id) > 0;
 
   // ── State ───────────────────────────────────────
@@ -1191,7 +1217,7 @@ function VinePostCard({
               <span className="name-main">
                 <strong
                   className="display-name clickable"
-                  onClick={() => navigate(`/vine/profile/${post.username}`)}
+                  onClick={() => navigate(getVineProfilePath(post.username, post))}
                 >
                   {typeof post.display_name === "string"
                     ? post.display_name
@@ -1199,18 +1225,12 @@ function VinePostCard({
                     ? post.username
                     : ""}
                 </strong>
-                {(post.is_verified === 1 || isGuardianPost) && (
-                  <span className={`verified ${isGuardianPost ? "guardian" : ""}`}>
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                      <path
-                        d="M20 6L9 17l-5-5"
-                        stroke="white"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
+                {(post.is_verified === 1 || isGuardianPost || isArcadePost) && (
+                  <VineVerificationBadge
+                    variant={isArcadePost ? "arcade" : isGuardianPost ? "guardian" : "verified"}
+                    size={16}
+                    label={isArcadePost ? "Vine Arcade verified" : isGuardianPost ? "Vine Guardian verified" : "Verified"}
+                  />
                 )}
               </span>
               {postFeeling && (
@@ -1256,7 +1276,7 @@ function VinePostCard({
             <button
               type="button"
               className="revine-note-author"
-              onClick={() => post.reviner_username && navigate(`/vine/profile/${post.reviner_username}`)}
+              onClick={() => post.reviner_username && navigate(getVineProfilePath(post.reviner_username))}
             >
               <img
                 src={post.reviner_avatar_url || DEFAULT_AVATAR}
@@ -1425,7 +1445,7 @@ function VinePostCard({
         }
         onSubmitComment={(content) => sendComment(content)}
         onCommentAuthorClick={(commentUsername) => {
-          if (commentUsername) navigate(`/vine/profile/${commentUsername}`);
+          if (commentUsername) navigate(getVineProfilePath(commentUsername));
         }}
         likeCount={canShowLikeCount ? postLikes : null}
         revineCount={revines}
@@ -1455,7 +1475,7 @@ function VinePostCard({
               className="post-tagged-user"
               onClick={() => {
                 if (String(u).toLowerCase() === "all") return;
-                navigate(`/vine/profile/${u}`);
+                navigate(getVineProfilePath(u));
               }}
             >
               @{u}{idx < taggedUsers.length - 1 ? "," : ""}
@@ -1647,19 +1667,10 @@ function VinePostCard({
                 ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(
                   String(latestLiker.username || "").toLowerCase()
                 )) && (
-                <span
-                  className={`verified ${
-                    ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(
-                      String(latestLiker.username || "").toLowerCase()
-                    )
-                      ? "guardian"
-                      : ""
-                  }`}
-                >
-                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                    <path d="M20 6L9 17l-5-5" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
+                <VineVerificationBadge
+                  variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(latestLiker.username || "").toLowerCase()) ? "guardian" : "verified"}
+                  size={16}
+                />
               )}
             </strong>
             {Number(postLikes) > 1 ? ` and ${Number(postLikes) - 1} others` : ""}
@@ -1971,7 +1982,7 @@ function VinePostCard({
                     className="likes-user-row"
                     onClick={() => {
                       setShowLikesModal(false);
-                      navigate(`/vine/profile/${u.username}`);
+                      navigate(getVineProfilePath(u.username));
                     }}
                   >
                     <img
@@ -1987,11 +1998,7 @@ function VinePostCard({
                           {REACTION_EMOJI[String(u.reaction || "like").toLowerCase()] || "❤️"}
                         </span>
                         {u.display_name || u.username}
-                        {Number(u.is_verified) === 1 && (
-                          <span className="likes-verified" title="Verified">
-                            ✓
-                          </span>
-                        )}
+                        {Number(u.is_verified) === 1 && <VineVerificationBadge size={14} />}
                       </div>
                       <div className="likes-user-username">
                         @{u.username} · {REACTION_LABEL[String(u.reaction || "like").toLowerCase()] || "Liked"}
@@ -2301,7 +2308,7 @@ function Comment({
               src={comment.avatar_url || DEFAULT_AVATAR}
               className="comment-avatar"
               alt=""
-              onClick={() => navigate(`/vine/profile/${comment.username}`)}
+              onClick={() => navigate(getVineProfilePath(comment.username))}
               onError={(e) => {
                 e.currentTarget.src = DEFAULT_AVATAR;
               }}
@@ -2318,22 +2325,15 @@ function Comment({
                   <div className="comment-meta-text">
                     <strong
                       className="comment-username"
-                      onClick={() => navigate(`/vine/profile/${comment.username}`)}
+                      onClick={() => navigate(getVineProfilePath(comment.username))}
                     >
                       {comment.display_name || comment.username}
 
                       {(comment.is_verified === 1 || isGuardianComment) && (
-                        <span className={`verified ${isGuardianComment ? "guardian" : ""}`}>
-                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                            <path
-                              d="M20 6L9 17l-5-5"
-                              stroke="white"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </span>
+                        <VineVerificationBadge
+                          variant={isGuardianComment ? "guardian" : "verified"}
+                          size={16}
+                        />
                       )}
                     </strong>
 

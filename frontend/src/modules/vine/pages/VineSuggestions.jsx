@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import "./VineSuggestions.css";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
@@ -114,17 +115,10 @@ export default function VineSuggestions() {
                         {u.display_name || u.username}
                       </span>
                       {(Number(u.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(u.username || "").toLowerCase())) && (
-                        <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(String(u.username || "").toLowerCase()) ? "guardian" : ""}`}>
-                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                            <path
-                              d="M20 6L9 17l-5-5"
-                              stroke="white"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </span>
+                        <VineVerificationBadge
+                          variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(u.username || "").toLowerCase()) ? "guardian" : "verified"}
+                          size={16}
+                        />
                       )}
                     </strong>
                     <span>@{u.username}</span>

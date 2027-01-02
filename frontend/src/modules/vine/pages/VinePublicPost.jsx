@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ImageCarousel from "./ImageCarousel";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import { getVineToken, isVineTokenExpired } from "../utils/vineAuth";
 import "./VinePublicPost.css";
 
@@ -117,11 +118,24 @@ const hasSpecialVerifiedBadge = (username) =>
     String(username || "").toLowerCase()
   );
 
+const hasArcadeBadge = (user) => {
+  const username = String(user?.username || "").trim().toLowerCase();
+  const displayName = String(user?.display_name || "").trim().toLowerCase();
+  const badgeType = String(user?.badge_type || "").trim().toLowerCase();
+  return (
+    username === "vine arcade" ||
+    username === "vine_arcade" ||
+    displayName === "vine arcade" ||
+    badgeType === "arcade"
+  );
+};
+
 const showsVerifiedBadge = (user) =>
-  Number(user?.is_verified) === 1 || hasSpecialVerifiedBadge(user?.username);
+  Number(user?.is_verified) === 1 || hasSpecialVerifiedBadge(user?.username) || hasArcadeBadge(user);
 
 function CommentTree({ comment, depth = 0, targetCommentId = null }) {
   const specialBadge = hasSpecialVerifiedBadge(comment.username);
+  const arcadeBadge = hasArcadeBadge(comment);
   const isTargetComment = String(comment.id) === String(targetCommentId || "");
 
   return (
@@ -145,7 +159,11 @@ function CommentTree({ comment, depth = 0, targetCommentId = null }) {
           <Link to={`/vine/u/${comment.username}`} className="public-comment-name">
             {comment.display_name || comment.username}
             {showsVerifiedBadge(comment) && (
-              <span className={`vine-public-verified ${specialBadge ? "guardian" : ""}`}>✓</span>
+              <VineVerificationBadge
+                variant={arcadeBadge ? "arcade" : specialBadge ? "guardian" : "verified"}
+                size={18}
+                label={arcadeBadge ? "Vine Arcade verified" : "Verified"}
+              />
             )}
           </Link>
           <span className="public-comment-date">{formatPostDate(comment.created_at)}</span>
@@ -277,6 +295,7 @@ export default function VinePublicPost() {
   }, [targetCommentId, loading, comments]);
 
   const specialBadge = hasSpecialVerifiedBadge(post?.username);
+  const arcadeBadge = hasArcadeBadge(post);
 
   return (
     <div className="vine-public-shell">
@@ -322,7 +341,11 @@ export default function VinePublicPost() {
                     <Link to={`/vine/u/${post.username}`} className="vine-public-name">
                       {post.display_name || post.username}
                       {showsVerifiedBadge(post) && (
-                        <span className={`vine-public-verified ${specialBadge ? "guardian" : ""}`}>✓</span>
+                        <VineVerificationBadge
+                          variant={arcadeBadge ? "arcade" : specialBadge ? "guardian" : "verified"}
+                          size={22}
+                          label={arcadeBadge ? "Vine Arcade verified" : "Verified"}
+                        />
                       )}
                     </Link>
                     {postFeeling ? (

@@ -14,6 +14,8 @@ import VineEClassFeedRail from "../eclass/VineEClassFeedRail";
 import SuspensionCountdown from "../components/SuspensionCountdown";
 import VineFeedGamesLeaderboard from "../components/VineFeedGamesLeaderboard";
 import VineFeedGamesPromo from "../components/VineFeedGamesPromo";
+import VineVerificationBadge from "../components/VineVerificationBadge";
+import { resolveVineMediaUrl } from "../utils/vineMedia";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const DAILY_PROMPTS = [
@@ -320,6 +322,27 @@ const isVineNewsIdentity = (row) => {
     displayName === "vine news" ||
     badgeType === "news"
   );
+};
+
+const isVineArcadeIdentity = (row) => {
+  const username = String(row?.username || "").trim().toLowerCase();
+  const displayName = String(row?.display_name || "").trim().toLowerCase();
+  const badgeType = String(row?.badge_type || "").trim().toLowerCase();
+  return (
+    username === "vine_arcade" ||
+    username === "vine arcade" ||
+    displayName === "vine arcade" ||
+    badgeType === "arcade"
+  );
+};
+
+const getVineBadgeVariant = (row) => {
+  const badgeType = String(row?.badge_type || "").trim().toLowerCase();
+  if (isVineArcadeIdentity(row)) return "arcade";
+  if (badgeType === "guardian" || badgeType === "news" || hasSpecialVerifiedBadge(row?.username)) {
+    return "guardian";
+  }
+  return "verified";
 };
 
 const dedupePresenceUsers = (...groups) => {
@@ -655,17 +678,10 @@ export default function VineFeed() {
                   {u.display_name || u.username}
                 </span>
                 {(Number(u.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(u.username || "").toLowerCase())) && (
-                  <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(String(u.username || "").toLowerCase()) ? "guardian" : ""}`}>
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                      <path
-                        d="M20 6L9 17l-5-5"
-                        stroke="white"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
+                  <VineVerificationBadge
+                    variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(u.username || "").toLowerCase()) ? "guardian" : "verified"}
+                    size={16}
+                  />
                 )}
               </div>
               <div className="suggest-handle">@{u.username}</div>
@@ -2918,7 +2934,10 @@ export default function VineFeed() {
                     />
                   </div>
                   <div className="status-chip-meta">
-                    <span className="status-chip-name">{row.display_name || row.username}</span>
+                    <span className="status-chip-name">
+                      {row.display_name || row.username}
+                      {isVineArcadeIdentity(row) && <VineVerificationBadge variant="arcade" size={14} label="Vine Arcade verified" />}
+                    </span>
                     <small className="status-chip-time">{formatStatusTime(row.latest_created_at)}</small>
                   </div>
                 </button>
@@ -3347,17 +3366,10 @@ export default function VineFeed() {
                               <span>{person.display_name || person.username}</span>
                               <span className="vine-birthday-celebrate" aria-hidden="true">🎂 🎉</span>
                               {showsVerifiedBadge(person) && (
-                                <span className={`verified ${hasSpecialVerifiedBadge(person.username) ? "guardian" : ""}`}>
-                                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                                    <path
-                                      d="M20 6L9 17l-5-5"
-                                      stroke="white"
-                                      strokeWidth="3"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                    />
-                                  </svg>
-                                </span>
+                                <VineVerificationBadge
+                                  variant={hasSpecialVerifiedBadge(person.username) ? "guardian" : "verified"}
+                                  size={16}
+                                />
                               )}
                             </div>
                             <div className="vine-birthday-row-subtitle">@{person.username}</div>
@@ -3409,17 +3421,10 @@ export default function VineFeed() {
                               <span>{person.display_name || person.username}</span>
                               <span className="vine-birthday-celebrate" aria-hidden="true">🎂 🎉</span>
                               {showsVerifiedBadge(person) && (
-                                <span className={`verified ${hasSpecialVerifiedBadge(person.username) ? "guardian" : ""}`}>
-                                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                                    <path
-                                      d="M20 6L9 17l-5-5"
-                                      stroke="white"
-                                      strokeWidth="3"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                    />
-                                  </svg>
-                                </span>
+                                <VineVerificationBadge
+                                  variant={hasSpecialVerifiedBadge(person.username) ? "guardian" : "verified"}
+                                  size={16}
+                                />
                               )}
                             </div>
                             <div className="vine-birthday-row-subtitle">
@@ -3487,8 +3492,14 @@ export default function VineFeed() {
                 const statLikes = Number(p.like_count ?? p.likes ?? 0);
                 const statComments = Number(p.comment_count ?? p.comments ?? 0);
                 const statRevines = Number(p.revine_count ?? p.revines ?? 0);
-                const cardVerified = isRevine ? Number(p.reviner_is_verified || 0) === 1 : Number(p.is_verified) === 1;
-                const cardIsGuardian = ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(cardUsername || "").toLowerCase());
+                const cardIdentity = {
+                  username: cardUsername,
+                  display_name: cardDisplayName,
+                  badge_type: isRevine ? p.reviner_badge_type : p.badge_type,
+                  is_verified: isRevine ? p.reviner_is_verified : p.is_verified,
+                };
+                const cardVerified = Number(cardIdentity.is_verified || 0) === 1;
+                const cardHasSpecialBadge = cardVerified || isVineArcadeIdentity(cardIdentity) || getVineBadgeVariant(cardIdentity) === "guardian";
                 const trendKey = p.feed_id || `${isRevine ? "revine" : "post"}-${p.id}-${p.sort_time || p.created_at || "unknown"}`;
                 return (
                   <div
@@ -3519,18 +3530,11 @@ export default function VineFeed() {
                           >
                             {cardDisplayName}
                           </span>
-                          {(cardVerified || cardIsGuardian) && (
-                            <span className={`verified ${cardIsGuardian ? "guardian" : ""}`}>
-                              <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                                <path
-                                  d="M20 6L9 17l-5-5"
-                                  stroke="white"
-                                  strokeWidth="3"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                            </span>
+                          {cardHasSpecialBadge && (
+                            <VineVerificationBadge
+                              variant={getVineBadgeVariant(cardIdentity)}
+                              size={16}
+                            />
                           )}
                         </div>
                         <div className="trending-handle">@{cardUsername}</div>
@@ -3600,7 +3604,7 @@ export default function VineFeed() {
                   Number(post.viewer_community_member) !== 1
                 }
               />
-              {!isNewsTab && index % 5 === 4 && <VineFeedGamesPromo />}
+              {!isNewsTab && index % 5 === 4 && <VineFeedGamesPromo promoIndex={Math.floor(index / 5)} />}
             </div>
           ))}
 
@@ -4010,26 +4014,15 @@ export default function VineFeed() {
                     {(Number(statusViewerUser?.is_verified) === 1 ||
                       ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(
                         String(statusViewerUser?.username || "").toLowerCase()
-                      )) && (
-                      <span
-                        className={`verified ${
-                          ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(
-                            String(statusViewerUser?.username || "").toLowerCase()
-                          )
-                            ? "guardian"
-                            : ""
-                        }`}
-                      >
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                          <path
-                            d="M20 6L9 17l-5-5"
-                            stroke="white"
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
+                      ) || isVineArcadeIdentity(statusViewerUser)) && (
+                      <VineVerificationBadge
+                        variant={isVineArcadeIdentity(statusViewerUser)
+                          ? "arcade"
+                          : ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(statusViewerUser?.username || "").toLowerCase())
+                          ? "guardian"
+                          : "verified"}
+                        size={16}
+                      />
                     )}
                   </span>
                   <small>{formatStatusTime(statusItems[statusIndex].created_at)}</small>
@@ -4070,13 +4063,13 @@ export default function VineFeed() {
                 <div className="status-viewer-media-wrap">
                   {statusItems[statusIndex].media_type === "video" ? (
                     <video
-                      src={statusItems[statusIndex].media_url}
+                      src={resolveVineMediaUrl(statusItems[statusIndex].media_url)}
                       controls
                       autoPlay
                       playsInline
                     />
                   ) : (
-                    <img src={statusItems[statusIndex].media_url} alt="Status media" draggable="false" />
+                    <img src={resolveVineMediaUrl(statusItems[statusIndex].media_url)} alt="Status media" draggable="false" />
                   )}
                   {statusItems[statusIndex].text_content ? (
                     <div className="status-viewer-caption">
@@ -4220,26 +4213,15 @@ export default function VineFeed() {
                         {(Number(v.is_verified) === 1 ||
                           ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(
                             String(v.username || "").toLowerCase()
-                          )) && (
-                          <span
-                            className={`verified ${
-                              ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(
-                                String(v.username || "").toLowerCase()
-                              )
-                                ? "guardian"
-                                : ""
-                            }`}
-                          >
-                            <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                              <path
-                                d="M20 6L9 17l-5-5"
-                                stroke="white"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
+                          ) || isVineArcadeIdentity(v)) && (
+                          <VineVerificationBadge
+                            variant={isVineArcadeIdentity(v)
+                              ? "arcade"
+                              : ["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(v.username || "").toLowerCase())
+                              ? "guardian"
+                              : "verified"}
+                            size={16}
+                          />
                         )}
                       </div>
                       <small>@{v.username}</small>

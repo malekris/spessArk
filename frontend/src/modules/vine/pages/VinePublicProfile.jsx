@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import ImageCarousel from "./ImageCarousel";
 import ProfileDelights from "../components/ProfileDelights";
 import VineGamesProfile from "../components/VineGamesProfile";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import SuspendedProfileNotice from "../components/SuspendedProfileNotice";
 import { getVineToken, isVineTokenExpired } from "../utils/vineAuth";
 import { resolveProfileTheme } from "../utils/profileThemes";
@@ -90,8 +91,20 @@ const hasSpecialVerifiedBadge = (username) =>
     String(username || "").toLowerCase()
   );
 
+const hasArcadeBadge = (user) => {
+  const username = String(user?.username || "").trim().toLowerCase();
+  const displayName = String(user?.display_name || "").trim().toLowerCase();
+  const badgeType = String(user?.badge_type || "").trim().toLowerCase();
+  return (
+    username === "vine arcade" ||
+    username === "vine_arcade" ||
+    displayName === "vine arcade" ||
+    badgeType === "arcade"
+  );
+};
+
 const showsVerifiedBadge = (user) =>
-  Number(user?.is_verified) === 1 || hasSpecialVerifiedBadge(user?.username);
+  Number(user?.is_verified) === 1 || hasSpecialVerifiedBadge(user?.username) || hasArcadeBadge(user);
 
 const getLearningBadgeTone = (badge) => {
   const value = String(badge || "").toLowerCase();
@@ -268,7 +281,11 @@ export default function VinePublicProfile() {
                     <div className="vine-public-name">
                       {profile.user.display_name || profile.user.username}
                       {showsVerifiedBadge(profile.user) && (
-                        <span className={`vine-public-verified ${hasSpecialVerifiedBadge(profile.user.username) ? "guardian" : ""}`}>✓</span>
+                        <VineVerificationBadge
+                          variant={hasArcadeBadge(profile.user) ? "arcade" : hasSpecialVerifiedBadge(profile.user.username) ? "guardian" : "verified"}
+                          size={22}
+                          label={hasArcadeBadge(profile.user) ? "Vine Arcade verified" : "Verified"}
+                        />
                       )}
                     </div>
                   </div>

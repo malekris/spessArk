@@ -845,6 +845,27 @@ body:has(.vine-feed-container) {
   background: #ef4444;
 }
 
+.status-viewer-title-name .verified.arcade,
+.status-viewer-name .verified.arcade,
+.status-chip-name .verified.arcade {
+  background: #d4a017;
+  box-shadow: 0 0 8px rgba(212, 160, 23, 0.8);
+}
+
+.status-chip-name .verified {
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  vertical-align: -1px;
+}
+
 .status-close-btn {
   border: none;
   background: #f1f5f9;

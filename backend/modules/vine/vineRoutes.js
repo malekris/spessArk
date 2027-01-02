@@ -38,6 +38,7 @@ import { buildProfilePicturePostPayload } from "./profilePicturePost.js";
 import { buildSuspensionResponse, getActiveVineSuspension } from "./vineSuspensions.js";
 import { getJwtSecret } from "../../config/security.js";
 import { createDatabaseRateLimit } from "../../middleware/databaseRateLimit.js";
+import { ARCADE_SCORE_SELECT, ARCADE_TOTAL_SQL } from "./vineGameScore.js";
 import {
   getSessionExpiry,
   getVineSessionIdleMs,
@@ -2168,6 +2169,7 @@ const FEED_FOLLOWED_CANDIDATE_LIMIT = 120;
 const FEED_PUBLIC_CANDIDATE_LIMIT = 140;
 const FEED_REVINE_CANDIDATE_LIMIT = 120;
 const FEED_NEWS_CANDIDATE_LIMIT = 160;
+const FEED_ARCADE_CANDIDATE_LIMIT = 40;
 const TRENDING_POST_CANDIDATE_LIMIT = 160;
 
 const parseFeedCursor = (query = {}) => {
@@ -2218,6 +2220,18 @@ const isNewsUserRow = (row = {}) => {
     username === "vine news" ||
     displayName === "vine news" ||
     badgeType === "news"
+  );
+};
+
+const isArcadeUserRow = (row = {}) => {
+  const username = String(row?.username || "").trim().toLowerCase();
+  const displayName = String(row?.display_name || "").trim().toLowerCase();
+  const badgeType = String(row?.badge_type || "").trim().toLowerCase();
+  return (
+    username === "vine_arcade" ||
+    username === "vine arcade" ||
+    displayName === "vine arcade" ||
+    badgeType === "arcade"
   );
 };
 
@@ -2383,10 +2397,45 @@ const getFeedPageData = async ({ viewerId, feedTag = "", feedTab = "for-you", cu
     sourceQueries.push(Promise.resolve([[]]));
   }
 
+  // Official Vine Arcade posts are public discovery content. They are added
+  // to every normal feed even when the viewer does not follow the bot, while
+  // personal blocks and mutes still apply below.
+  if (feedTab !== "news") {
+    sourceQueries.push(
+      timedVineQuery(
+        perfCtx,
+        "feed.source.arcade-posts",
+        `
+        SELECT
+          p.id,
+          p.user_id,
+          p.community_id,
+          p.topic_tag,
+          p.content,
+          p.created_at
+        FROM vine_posts p
+        JOIN vine_users u ON u.id = p.user_id
+        WHERE (
+          LOWER(COALESCE(u.username, '')) IN ('vine_arcade', 'vine arcade')
+          OR LOWER(COALESCE(u.display_name, '')) = 'vine arcade'
+          OR LOWER(COALESCE(u.badge_type, '')) = 'arcade'
+        )
+          ${publicCursor.sql}
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT ?
+        `,
+        [...publicCursor.params, FEED_ARCADE_CANDIDATE_LIMIT]
+      )
+    );
+  } else {
+    sourceQueries.push(Promise.resolve([[]]));
+  }
+
   const [
     [followedRows],
     [recentPostRows],
     [revineRows],
+    [arcadeRows],
   ] = await Promise.all(sourceQueries);
 
   const revinePostIds = [...new Set((revineRows || []).map((row) => Number(row.post_id || 0)).filter(Boolean))];
@@ -2417,6 +2466,7 @@ const getFeedPageData = async ({ viewerId, feedTag = "", feedTab = "for-you", cu
   const userIds = new Set();
   for (const row of followedRows || []) userIds.add(Number(row.user_id || 0));
   for (const row of recentPostRows || []) userIds.add(Number(row.user_id || 0));
+  for (const row of arcadeRows || []) userIds.add(Number(row.user_id || 0));
   for (const row of revineRows || []) {
     const revineRow = revinePostMap.get(Number(row.post_id || 0));
     userIds.add(Number(revineRow?.user_id || 0));
@@ -2459,8 +2509,9 @@ const getFeedPageData = async ({ viewerId, feedTag = "", feedTab = "for-you", cu
     const safeAuthorId = Number(authorId || 0);
     if (!safeAuthorId || !authorRow) return false;
     if (viewerState.blockedIds.has(safeAuthorId) || viewerState.mutedIds.has(safeAuthorId)) return false;
-    if (feedTab === "news") return isNewsUserRow(authorRow);
+    if (feedTab === "news") return isNewsUserRow(authorRow) || isArcadeUserRow(authorRow);
     if (isNewsUserRow(authorRow)) return false;
+    if (isArcadeUserRow(authorRow)) return true;
     if (!safeViewerId) return Number(authorRow.is_private || 0) === 0;
     if (safeAuthorId === safeViewerId) return true;
     if (viewerState.followedIds.has(safeAuthorId)) return true;
@@ -2488,6 +2539,26 @@ const getFeedPageData = async ({ viewerId, feedTag = "", feedTab = "for-you", cu
   }
 
   for (const row of recentPostRows || []) {
+    const postId = Number(row.id || 0);
+    if (!postId || postCandidateMap.has(postId)) continue;
+    const authorRow = userMap.get(Number(row.user_id || 0));
+    if (!isAuthorVisible(row.user_id, authorRow)) continue;
+    if (!matchesTag(row)) continue;
+    const candidate = {
+      kind: "post",
+      feed_id: `post-${postId}`,
+      source_id: postId,
+      id: postId,
+      post_id: postId,
+      post_user_id: Number(row.user_id || 0),
+      revined_by: null,
+      sort_time: row.created_at,
+    };
+    if (!isCandidateBeforeCursor(candidate, cursor)) continue;
+    postCandidateMap.set(postId, candidate);
+  }
+
+  for (const row of arcadeRows || []) {
     const postId = Number(row.id || 0);
     if (!postId || postCandidateMap.has(postId)) continue;
     const authorRow = userMap.get(Number(row.user_id || 0));
@@ -2585,7 +2656,7 @@ const getFeedPageData = async ({ viewerId, feedTag = "", feedTab = "for-you", cu
     [revinerRows] = await timedVineQuery(
       perfCtx,
       "feed.hydrate.reviners",
-      `SELECT id, username, display_name, avatar_url FROM vine_users WHERE id IN (${placeholders})`,
+      `SELECT id, username, display_name, avatar_url, is_verified, badge_type FROM vine_users WHERE id IN (${placeholders})`,
       revinerIds
     );
   }
@@ -2764,6 +2835,7 @@ const getLatestNetworkPostRows = async ({ viewerId, limit }, perfCtx = null) => 
       reviner_display_name: isRevine ? revinerRow.display_name || revinerRow.username || null : null,
       reviner_avatar_url: isRevine ? revinerRow.avatar_url || null : null,
       reviner_is_verified: isRevine ? Number(revinerRow.is_verified || 0) : 0,
+      reviner_badge_type: isRevine ? revinerRow.badge_type || null : null,
       revine_note: isRevine ? row.quote_content || null : null,
     };
   });
@@ -2900,6 +2972,26 @@ const notifyUsersBulk = async ({ userIds = [], actorId, type, postId = null, com
   return recipients.length;
 };
 
+// Game progress is persisted by the delight router.  Keep the announcement
+// hook as a declaration here so that the router can receive it during module
+// initialisation; the implementation below is invoked only after a request has
+// completed and all automation helpers have been initialised.
+async function handleArcadeProgressEvent(payload = {}) {
+  try {
+    await publishArcadeProgressAnnouncement(payload);
+  } catch (err) {
+    console.warn("Vine Arcade progress announcement skipped:", err?.message || err);
+  }
+}
+
+async function handleArcadeOpenEvent(payload = {}) {
+  try {
+    await publishArcadeWelcomeAnnouncement(payload);
+  } catch (err) {
+    console.warn("Vine Arcade welcome announcement skipped:", err?.message || err);
+  }
+}
+
 let vineDelightRouter = null;
 let vineMultiplayerRouter = null;
 router.use((req, res, next) => {
@@ -2924,6 +3016,8 @@ router.use((req, res, next) => {
       deleteCloudinaryByUrl,
       emitVineFeedUpdated,
       clearVineReadCache,
+      onArcadeProgress: handleArcadeProgressEvent,
+      onArcadeOpened: handleArcadeOpenEvent,
     });
   }
   return vineDelightRouter(req, res, next);
@@ -4929,6 +5023,569 @@ const ensureNewsSchema = async () => {
   newsSchemaReady = true;
 };
 
+// Vine Arcade automation is deliberately separate from Vine News.  Guardian
+// remains a moderation identity, News remains editorial, and Arcade owns game
+// milestones and lightweight product/community promos.
+const ARCADE_PROMO_TEMPLATES = [
+  {
+    key: "games",
+    text: "🎮 Vine Games are live. Slice fruit, dodge bombs, build a garden, and climb the arcade leaderboard. Play now at /vine/games",
+    bgColor: "#124b38",
+    imageUrl: "/public/vine-arcade-promo.svg",
+  },
+  {
+    key: "communities",
+    text: "🌱 Find your people in Vine Communities. Join a class, club, or conversation and keep the good energy moving across Vine.",
+    bgColor: "#155e4b",
+  },
+  {
+    key: "conversations",
+    text: "💬 Start a conversation on Vine. Message a friend, open a community chat, and share what you are building together.",
+    bgColor: "#1e4d68",
+  },
+  {
+    key: "shop",
+    text: "🛍️ Your arcade progress can become Vine Cash. Open Vine Games → Vine Shop to see power-ups, cosmetics, and new ways to play.",
+    bgColor: "#5a3d72",
+  },
+];
+const ARCADE_PROMO_INTERVAL_MINUTES = Math.max(
+  30,
+  Number.parseInt(process.env.VINE_ARCADE_PROMO_INTERVAL_MINUTES || "360", 10) || 360
+);
+const ARCADE_GAME_LABELS = {
+  word: "Vine Word",
+  memory: "Memory Garden",
+  runner: "Vine Runner",
+  merge: "Vine Merge",
+  scramble: "Word Scramble",
+  warfare: "Vine Warfare",
+  garden: "Garden Builder",
+  slice: "Fruit Slice",
+  survival: "SPESS Survival",
+  stack: "Vine Stack",
+  hoops: "Vine Hoops",
+  blocks: "Vine Blocks",
+};
+let arcadeAutomationSchemaReady = false;
+let arcadePromoInFlight = false;
+let arcadePromoLastRunAt = 0;
+
+const ensureArcadeAutomationSchema = async () => {
+  if (arcadeAutomationSchemaReady) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS vine_arcade_broadcasts (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      event_key VARCHAR(190) NOT NULL,
+      event_type VARCHAR(30) NOT NULL,
+      channel VARCHAR(20) NOT NULL DEFAULT 'status',
+      content VARCHAR(500) NOT NULL,
+      source_user_id INT NULL,
+      source_game VARCHAR(30) NULL,
+      source_score BIGINT NULL,
+      status_id INT NULL,
+      post_id INT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_vine_arcade_broadcast (event_key, channel),
+      INDEX idx_vine_arcade_broadcast_type_created (event_type, created_at),
+      INDEX idx_vine_arcade_broadcast_user_game (source_user_id, source_game, created_at)
+    )
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS vine_arcade_rank_snapshots (
+      place INT PRIMARY KEY,
+      user_id INT NOT NULL,
+      username VARCHAR(80) NOT NULL,
+      display_name VARCHAR(160) NULL,
+      score BIGINT NOT NULL DEFAULT 0,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const dbName = await getDbName();
+  await ensureColumnExists(dbName, "vine_arcade_broadcasts", "post_id", "INT NULL");
+  await ensureColumnExists(dbName, "vine_arcade_broadcasts", "image_url", "VARCHAR(1000) NULL");
+  arcadeAutomationSchemaReady = true;
+};
+
+const getOrCreateArcadeBotUserId = async () => {
+  const botUsername = (process.env.VINE_ARCADE_BOT_USERNAME || "vine_arcade").trim().toLowerCase();
+  const [[existing]] = await db.query(
+    "SELECT id FROM vine_users WHERE username = ? LIMIT 1",
+    [botUsername]
+  );
+  if (existing?.id) {
+    // Backfill the gold Arcade badge for accounts created before this badge
+    // type was introduced.
+    await db.query(
+      "UPDATE vine_users SET display_name = 'Vine Arcade', is_verified = 1, badge_type = 'arcade' WHERE id = ?",
+      [existing.id]
+    );
+    return Number(existing.id);
+  }
+
+  // Do not commit a production password to source. Set VINE_ARCADE_BOT_PASSWORD
+  // in Railway (or another secret manager) if the account should be loginable;
+  // otherwise it receives a random password and remains automation-only.
+  const configuredPassword = String(process.env.VINE_ARCADE_BOT_PASSWORD || "").trim();
+  const passwordSeed = configuredPassword || `vine-arcade-${crypto.randomBytes(32).toString("hex")}`;
+  const hash = await bcrypt.hash(passwordSeed, 10);
+  const [inserted] = await db.query(
+    `
+    INSERT INTO vine_users (username, display_name, password_hash, bio, is_verified, badge_type, is_admin)
+    VALUES (?, 'Vine Arcade', ?, 'Automated Vine Games announcements, milestones, and community promos.', 1, 'arcade', 0)
+    `,
+    [botUsername, hash]
+  );
+  return Number(inserted.insertId);
+};
+
+const formatArcadeAnnouncementScore = (value) =>
+  Math.max(0, Number(value || 0)).toLocaleString("en-US");
+
+const loadPublicArcadeLeaderboard = async (limit = 20) => {
+  const safeLimit = Math.max(1, Math.min(100, Number.parseInt(limit, 10) || 20));
+  const scoreSelectWithId = ARCADE_SCORE_SELECT.replace("SELECT u.username", "SELECT u.id, u.username");
+  const [rows] = await db.query(`
+    ${scoreSelectWithId}
+    WHERE ${ARCADE_TOTAL_SQL} > 0
+      AND COALESCE(u.is_private, 0) = 0
+      AND COALESCE(u.hide_from_search, 0) = 0
+      AND u.deactivated_at IS NULL
+    ORDER BY score DESC, u.id ASC
+    LIMIT ${safeLimit}
+  `);
+  return (rows || []).map((row, index) => ({
+    place: index + 1,
+    user_id: Number(row.id || 0),
+    username: String(row.username || "").trim().slice(0, 80),
+    display_name: String(row.display_name || row.username || "Vine player").trim().slice(0, 160),
+    score: Number(row.score || 0),
+  }));
+};
+
+const getArcadeWeekKey = (date = new Date()) => {
+  const monday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const day = monday.getUTCDay();
+  monday.setUTCDate(monday.getUTCDate() + (day === 0 ? -6 : 1 - day));
+  return monday.toISOString().slice(0, 10);
+};
+
+const refreshArcadeRankSnapshot = async (leaderboard) => {
+  await db.query("DELETE FROM vine_arcade_rank_snapshots");
+  if (!leaderboard.length) return;
+  await db.query(
+    `INSERT INTO vine_arcade_rank_snapshots (place, user_id, username, display_name, score, updated_at) VALUES ?`,
+    [leaderboard.map((row) => [row.place, row.user_id, row.username, row.display_name, row.score, new Date()])]
+  );
+};
+
+const announceArcadeLeaderboardOvertake = async ({ userId, displayName, username } = {}) => {
+  const numericUserId = Number(userId || 0);
+  if (!numericUserId) return;
+  const leaderboard = await loadPublicArcadeLeaderboard(20);
+  const current = leaderboard.find((row) => row.user_id === numericUserId);
+  const [previousRows] = await db.query(
+    "SELECT place, user_id, username, display_name, score FROM vine_arcade_rank_snapshots ORDER BY place ASC"
+  );
+  const previous = (previousRows || []).find((row) => Number(row.user_id) === numericUserId);
+  if (current && previous && current.place < Number(previous.place)) {
+    const passed = (previousRows || []).find(
+      (row) => Number(row.place) === current.place && Number(row.user_id) !== numericUserId
+    );
+    if (passed?.username) {
+      await publishArcadeStatus({
+        eventKey: `arcade-overtake:${numericUserId}:${current.place}:${passed.user_id}:${current.score}`,
+        eventType: "overtake",
+        content: `🚀 ${displayName} (@${username}) has overtaken ${passed.display_name || passed.username} (@${passed.username}) for #${current.place} on the Vine Arcade leaderboard!`,
+        bgColor: "#263b69",
+      });
+    }
+  }
+  await refreshArcadeRankSnapshot(leaderboard);
+};
+
+const announceArcadeApproachingLevel = async ({
+  userId,
+  displayName,
+  username,
+  game,
+  gameLabel,
+  level,
+  score,
+} = {}) => {
+  const numericUserId = Number(userId || 0);
+  const numericLevel = Number(level || 0);
+  if (!numericUserId || !game || !Number.isSafeInteger(numericLevel) || numericLevel < 2) return;
+
+  // The saved checkpoint is the level the player has reached. Celebrate the
+  // next level once, so repeated autosaves do not flood the feed.
+  const nextLevel = numericLevel + 1;
+  await publishArcadeStatus({
+    eventKey: `arcade-approaching-level:${numericUserId}:${game}:${nextLevel}`,
+    eventType: "approaching_level",
+    content: `🔥 ${displayName} (@${username}) is about to reach Level ${nextLevel} in ${gameLabel}!`,
+    bgColor: "#155e4b",
+    sourceUserId: numericUserId,
+    sourceGame: game,
+    sourceScore: Number(score || 0),
+  });
+};
+
+const triggerArcadeWeeklyLeaderboardIfDue = async () => {
+  const now = new Date();
+  if (now.getUTCDay() !== 1) return;
+  await ensureArcadeAutomationSchema();
+  const previousWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const weekKey = getArcadeWeekKey(previousWeek);
+  const leaderboard = await loadPublicArcadeLeaderboard(10);
+  if (!leaderboard.length) return;
+  const lines = leaderboard.map(
+    // Keep all ten tagged handles inside the existing 500-character status
+    // limit while preserving a readable name beside each one.
+    (row) => `${row.place}. ${row.display_name.slice(0, 14)} (@${row.username.slice(0, 20)})`
+  );
+  await publishArcadeStatus({
+    eventKey: `arcade-weekly-leaderboard:${weekKey}`,
+    eventType: "weekly_leaderboard",
+    content: `🏆 Vine Arcade weekly leaderboard\n${lines.join("\n")}`.slice(0, 500),
+    bgColor: "#4b3b16",
+  });
+};
+
+const publishArcadeStatus = async ({
+  eventKey,
+  eventType,
+  content,
+  bgColor = "#124b38",
+  imageUrl = null,
+  sourceUserId = null,
+  sourceGame = null,
+  sourceScore = null,
+}) => {
+  if (!eventKey || !content) return null;
+  await ensureStatusSchema();
+  await ensureArcadeAutomationSchema();
+  const botUserId = await getOrCreateArcadeBotUserId();
+  const [claim] = await db.query(
+    `
+    INSERT IGNORE INTO vine_arcade_broadcasts
+      (event_key, event_type, channel, content, image_url, source_user_id, source_game, source_score)
+    VALUES (?, ?, 'status', ?, ?, ?, ?, ?)
+    `,
+    [eventKey, eventType || "promo", String(content).slice(0, 500), imageUrl || null, sourceUserId, sourceGame, sourceScore]
+  );
+  if (!Number(claim?.affectedRows || 0)) return null;
+
+  let statusId = null;
+  let postId = null;
+  try {
+    const [statusResult] = await db.query(
+      `
+      INSERT INTO vine_statuses (user_id, text_content, media_url, media_type, bg_color, expires_at)
+      VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))
+      `,
+      [
+        botUserId,
+        String(content).slice(0, 500),
+        imageUrl || null,
+        imageUrl ? "image" : null,
+        String(bgColor || "#124b38").slice(0, 30),
+      ]
+    );
+    statusId = Number(statusResult.insertId || 0);
+    const [postResult] = await db.query(
+      `
+      INSERT INTO vine_posts (user_id, content, image_url)
+      VALUES (?, ?, ?)
+      `,
+      [botUserId, String(content).slice(0, 1900), imageUrl ? JSON.stringify([imageUrl]) : null]
+    );
+    postId = Number(postResult.insertId || 0);
+    await db.query(
+      "UPDATE vine_arcade_broadcasts SET status_id = ?, post_id = ? WHERE event_key = ? AND channel = 'status'",
+      [statusId, postId, eventKey]
+    );
+    // Arcade recaps include @handles so they render as real tags in the feed,
+    // not just plain text. Keep tagging best-effort so a privacy/schema issue
+    // never prevents the announcement itself from being published.
+    try {
+      const postContent = String(content).slice(0, 1900);
+      const mentions = extractMentions(postContent);
+      if (mentions.length) {
+        await syncPostTagLinks({ postId, actorId: botUserId, content: postContent });
+        await notifyMentions({
+          mentions,
+          actorId: botUserId,
+          postId,
+          commentId: null,
+          type: "mention_post",
+        });
+      }
+    } catch (tagErr) {
+      console.warn("Vine Arcade announcement tags skipped:", tagErr?.message || tagErr);
+    }
+    emitVineStatusUpdated({ type: "created", statusId, userId: botUserId });
+    emitVineFeedUpdated({ type: "post_created", postId, authorId: botUserId });
+    return statusId;
+  } catch (err) {
+    if (statusId) await db.query("DELETE FROM vine_statuses WHERE id = ?", [statusId]).catch(() => {});
+    if (postId) await db.query("DELETE FROM vine_posts WHERE id = ?", [postId]).catch(() => {});
+    await db.query(
+      "DELETE FROM vine_arcade_broadcasts WHERE event_key = ? AND channel = 'status' AND status_id IS NULL",
+      [eventKey]
+    ).catch(() => {});
+    throw err;
+  }
+};
+
+const publishArcadeWelcomeAnnouncement = async ({ userId } = {}) => {
+  const numericUserId = Number(userId || 0);
+  if (!numericUserId) return;
+  await ensureArcadeAutomationSchema();
+  const [[user]] = await db.query(
+    `
+    SELECT username, display_name, is_private, hide_from_search, show_last_active, deactivated_at
+    FROM vine_users
+    WHERE id = ?
+    LIMIT 1
+    `,
+    [numericUserId]
+  );
+  if (
+    !user ||
+    user.deactivated_at ||
+    Number(user.is_private || 0) ||
+    Number(user.hide_from_search || 0) ||
+    Number(user.show_last_active ?? 1) === 0
+  ) return;
+
+  const displayName = String(user.display_name || user.username || "Vine player").trim();
+  const username = String(user.username || "").trim();
+  await publishArcadeStatus({
+    eventKey: `arcade-welcome:${numericUserId}`,
+    eventType: "welcome",
+    content: `🌿 Welcome to Vine Games, ${displayName} (@${username})! Your Arcade journey starts here. Play a game, earn points, and climb the leaderboard.`,
+    bgColor: "#155e4b",
+    sourceUserId: numericUserId,
+  });
+};
+
+const publishArcadeProgressAnnouncement = async ({ userId, game, score, level } = {}) => {
+  const numericUserId = Number(userId || 0);
+  if (!numericUserId) return;
+  await ensureArcadeAutomationSchema();
+  let resolvedLevel = Number.isSafeInteger(level) && level > 0 ? level : null;
+  if (!resolvedLevel && game === "slice") {
+    const [[progressRow]] = await db.query(
+      "SELECT game_state FROM vine_game_arcade_progress WHERE user_id = ? AND game = 'slice' LIMIT 1",
+      [numericUserId]
+    );
+    try {
+      const savedLevel = Number(JSON.parse(progressRow?.game_state || "{}").level || 0);
+      if (Number.isSafeInteger(savedLevel) && savedLevel > 0) resolvedLevel = savedLevel;
+    } catch {
+      resolvedLevel = null;
+    }
+  }
+  const [[user]] = await db.query(
+    `
+    SELECT username, display_name, is_private, hide_from_search, show_last_active, deactivated_at
+    FROM vine_users
+    WHERE id = ?
+    LIMIT 1
+    `,
+    [numericUserId]
+  );
+  if (
+    !user ||
+    user.deactivated_at ||
+    Number(user.is_private || 0) ||
+    Number(user.hide_from_search || 0) ||
+    Number(user.show_last_active ?? 1) === 0
+  ) return;
+
+  const [[totalRow]] = await db.query(
+    "SELECT COALESCE(SUM(points), 0) AS total FROM vine_arcade_totals WHERE user_id = ?",
+    [numericUserId]
+  );
+  const total = Number(totalRow?.total || 0);
+  const displayName = String(user.display_name || user.username || "A Vine player").trim();
+  const username = String(user.username || "").trim();
+  const gameLabel = ARCADE_GAME_LABELS[game] || "Vine Games";
+  const numericScore = Number(score || 0);
+  const levelText = resolvedLevel ? ` at Level ${resolvedLevel}` : "";
+
+  await announceArcadeLeaderboardOvertake({ userId: numericUserId, displayName, username });
+  await announceArcadeApproachingLevel({
+    userId: numericUserId,
+    displayName,
+    username,
+    game,
+    gameLabel,
+    level: resolvedLevel,
+    score: numericScore,
+  });
+
+  // Celebrate a meaningful personal score without posting every incremental
+  // save. A player can earn another announcement after a 250-point jump and a
+  // six-hour cooldown for the same game.
+  if (numericScore >= 100 && game) {
+    const [[lastHigh]] = await db.query(
+      `
+      SELECT source_score, created_at
+      FROM vine_arcade_broadcasts
+      WHERE event_type = 'high_score'
+        AND source_user_id = ?
+        AND source_game = ?
+      ORDER BY id DESC
+      LIMIT 1
+      `,
+      [numericUserId, game]
+    );
+    const lastScore = Number(lastHigh?.source_score || 0);
+    const ageMs = lastHigh?.created_at ? Date.now() - new Date(lastHigh.created_at).getTime() : Infinity;
+    if (!lastHigh || (numericScore >= lastScore + 250 && ageMs >= 6 * 60 * 60 * 1000)) {
+      await publishArcadeStatus({
+        eventKey: `high-score:${numericUserId}:${game}:${numericScore}`,
+        eventType: "high_score",
+        content: `🏆 ${displayName} (@${username}) just scored ${formatArcadeAnnouncementScore(numericScore)} in ${gameLabel}${levelText}. Keep grinding in Vine Games!`,
+        bgColor: "#4b3b16",
+        sourceUserId: numericUserId,
+        sourceGame: game,
+        sourceScore: numericScore,
+      });
+    }
+  }
+
+  // The first public milestone is 10,000 lifetime arcade points. If a player
+  // jumps across multiple milestones in one save, announce the latest one only.
+  const milestone = Math.floor(total / 10_000) * 10_000;
+  if (milestone >= 10_000) {
+    await publishArcadeStatus({
+      eventKey: `arcade-milestone:${numericUserId}:${milestone}`,
+      eventType: "milestone",
+      content: `🎉 ${displayName} (@${username}) reached ${formatArcadeAnnouncementScore(milestone)} lifetime Vine Arcade points!`,
+      bgColor: "#3f2f63",
+      sourceUserId: numericUserId,
+      sourceGame: game || null,
+      sourceScore: total,
+    });
+  }
+};
+
+const triggerArcadePromoIfDue = async ({ force = false } = {}) => {
+  if (!force && arcadePromoInFlight) return;
+  const now = Date.now();
+  const intervalMs = ARCADE_PROMO_INTERVAL_MINUTES * 60 * 1000;
+  if (!force && now - arcadePromoLastRunAt < intervalMs) return;
+  arcadePromoInFlight = true;
+  arcadePromoLastRunAt = now;
+  try {
+    await ensureArcadeAutomationSchema();
+    const [[last]] = await db.query(
+      `
+      SELECT created_at
+      FROM vine_arcade_broadcasts
+      WHERE event_type = 'promo' AND channel = 'status'
+      ORDER BY id DESC
+      LIMIT 1
+      `
+    );
+    // The database check survives process restarts. `force` bypasses only the
+    // in-memory ticker guard; it must not create a duplicate status after every
+    // deployment.
+    if (last?.created_at && now - new Date(last.created_at).getTime() < intervalMs) return;
+    const [[countRow]] = await db.query(
+      "SELECT COUNT(*) AS total FROM vine_arcade_broadcasts WHERE event_type = 'promo' AND channel = 'status'"
+    );
+    const promo = ARCADE_PROMO_TEMPLATES[Number(countRow?.total || 0) % ARCADE_PROMO_TEMPLATES.length];
+    const slot = Math.floor(now / intervalMs);
+    await publishArcadeStatus({
+      eventKey: `arcade-promo:${slot}:${promo.key}`,
+      eventType: "promo",
+      content: promo.text,
+      bgColor: promo.bgColor,
+      imageUrl: promo.imageUrl || null,
+    });
+  } catch (err) {
+    console.error("Vine Arcade promo sweep error:", err?.message || err);
+  } finally {
+    arcadePromoInFlight = false;
+  }
+};
+
+const backfillArcadeFeedPosts = async () => {
+  await ensureArcadeAutomationSchema();
+  // Give earlier game-promo posts the same poster as new broadcasts after the
+  // image column is introduced. This keeps the feed visually consistent.
+  await db.query(
+    `
+    UPDATE vine_arcade_broadcasts
+    SET image_url = ?
+    WHERE event_type = 'promo'
+      AND content LIKE ?
+      AND (
+        image_url IS NULL
+        OR image_url = ''
+        OR image_url LIKE '%/vine-arcade-promo.svg%'
+      )
+    `,
+    ["/public/vine-arcade-promo.svg", "%Vine Games are live%"]
+  );
+  // Older broadcasts and their feed/status records used the frontend-only
+  // path. Move them to the backend public asset so profile pages and feed
+  // cards resolve the image through the API origin as well.
+  await db.query(
+    `
+    UPDATE vine_posts
+    SET image_url = REPLACE(image_url, ?, ?)
+    WHERE image_url LIKE ?
+    `,
+    ["/vine-arcade-promo.svg", "/public/vine-arcade-promo.svg", "%/vine-arcade-promo.svg%"]
+  );
+  await db.query(
+    `
+    UPDATE vine_statuses
+    SET media_url = REPLACE(media_url, ?, ?)
+    WHERE media_url LIKE ?
+    `,
+    ["/vine-arcade-promo.svg", "/public/vine-arcade-promo.svg", "%/vine-arcade-promo.svg%"]
+  );
+  await db.query(
+    `
+    UPDATE vine_posts p
+    INNER JOIN vine_arcade_broadcasts b ON b.post_id = p.id
+    SET p.image_url = JSON_ARRAY(b.image_url)
+    WHERE b.event_type = 'promo'
+      AND b.image_url IS NOT NULL
+      AND b.image_url != ''
+      AND (p.image_url IS NULL OR p.image_url = '')
+    `
+  );
+  const botUserId = await getOrCreateArcadeBotUserId();
+  const [rows] = await db.query(
+    `
+    SELECT id, content, created_at
+    FROM vine_arcade_broadcasts
+    WHERE channel = 'status' AND status_id IS NOT NULL AND post_id IS NULL
+    ORDER BY id ASC
+    LIMIT 100
+    `
+  );
+  for (const row of rows || []) {
+    try {
+      const [postResult] = await db.query(
+        "INSERT INTO vine_posts (user_id, content, created_at) VALUES (?, ?, ?)",
+        [botUserId, String(row.content || "").slice(0, 1900), row.created_at]
+      );
+      await db.query("UPDATE vine_arcade_broadcasts SET post_id = ? WHERE id = ? AND post_id IS NULL", [postResult.insertId, row.id]);
+      emitVineFeedUpdated({ type: "post_created", postId: postResult.insertId, authorId: botUserId });
+    } catch (err) {
+      console.warn("Vine Arcade feed backfill skipped:", err?.message || err);
+    }
+  }
+};
+
 let birthdayBroadcastSchemaReady = false;
 const ensureBirthdayBroadcastSchema = async () => {
   if (birthdayBroadcastSchemaReady) return;
@@ -5723,6 +6380,29 @@ const scheduleNewsIngestOnBoot = () => {
 
 scheduleNewsIngestOnBoot();
 
+const scheduleArcadePromosOnBoot = () => {
+  setTimeout(() => {
+    // Force the first sweep so production creates the verified Vine Arcade
+    // account on boot, backfills older statuses into the feed, and publishes
+    // the first rotating promo status when the database cooldown allows it.
+    void backfillArcadeFeedPosts()
+      .then(() => triggerArcadePromoIfDue({ force: true }))
+      .catch((err) => console.error("Vine Arcade boot sweep error:", err?.message || err));
+    void triggerArcadeWeeklyLeaderboardIfDue().catch((err) =>
+      console.error("Vine Arcade weekly leaderboard sweep error:", err?.message || err)
+    );
+  }, 14_000);
+  const ticker = setInterval(() => {
+    void triggerArcadePromoIfDue();
+    void triggerArcadeWeeklyLeaderboardIfDue().catch((err) =>
+      console.error("Vine Arcade weekly leaderboard sweep error:", err?.message || err)
+    );
+  }, 5 * 60 * 1000);
+  if (typeof ticker.unref === "function") ticker.unref();
+};
+
+scheduleArcadePromosOnBoot();
+
 setTimeout(() => {
   void triggerScheduledPostPublishIfDue({ force: true });
 }, 18_000);
@@ -5975,6 +6655,7 @@ router.get("/statuses/rail", requireVineAuth, requireUnrestrictedVineAccess, asy
         u.display_name,
         u.avatar_url,
         u.is_verified,
+        u.badge_type,
         MAX(s.created_at) AS latest_created_at,
         COUNT(*) AS status_count,
         SUM(
@@ -6004,7 +6685,7 @@ router.get("/statuses/rail", requireVineAuth, requireUnrestrictedVineAccess, asy
           WHERE m.muter_id = ?
             AND m.muted_id = s.user_id
         )
-      GROUP BY s.user_id, u.username, u.display_name, u.avatar_url, u.is_verified
+      GROUP BY s.user_id, u.username, u.display_name, u.avatar_url, u.is_verified, u.badge_type
       ORDER BY (s.user_id = ?) DESC, latest_created_at DESC
       LIMIT 100
       `,

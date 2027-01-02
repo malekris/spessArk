@@ -5,6 +5,7 @@ import SuspendedProfileNotice from "../components/SuspendedProfileNotice";
 import VinePostCard from "./VinePostCard";
 import ProfileDelights from "../components/ProfileDelights";
 import VineGamesProfile from "../components/VineGamesProfile";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import { convertHeicFileToJpeg, isHeicLikeFile } from "../utils/heic";
 import { resolveProfileTheme } from "../utils/profileThemes";
 import { createClientRequestId } from "../../../utils/requestId";
@@ -436,7 +437,7 @@ function ProfileMediaViewer({
               onClick={() => navigate(`/vine/profile/${comment.username}`)}
             >
               {comment.display_name || comment.username}
-              {Number(comment.is_verified) === 1 ? <span aria-label="Verified">✓</span> : null}
+              {Number(comment.is_verified) === 1 ? <VineVerificationBadge size={16} /> : null}
             </button>
             <p>{renderMentions(comment.content, navigate)}</p>
             <div className="profile-media-comment-actions">
@@ -675,6 +676,10 @@ export default function VineProfile() {
     String(currentUser?.role || "").toLowerCase() === "moderator" ||
     ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(currentUser?.username || "").toLowerCase());
   const isGuardianProfile = ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(userObj?.username || "").toLowerCase());
+  const isArcadeProfile =
+    ["vine arcade", "vine_arcade"].includes(String(userObj?.username || "").toLowerCase()) ||
+    String(userObj?.display_name || "").toLowerCase() === "vine arcade" ||
+    String(userObj?.badge_type || "").toLowerCase() === "arcade";
   const isBlocked = Boolean(profile?.blocked) && !isMe;
   const isBlocking = Boolean(userObj?.is_blocking) && !isMe;
   const isMutingUser = Boolean(userObj?.is_muting) && !isMe;
@@ -2306,8 +2311,12 @@ export default function VineProfile() {
           <>
             <h2 className="profile-name">
               {displayName}
-              {(Number(userObj?.is_verified) === 1 || isGuardianProfile) && (
-                <span className={`verified ${isGuardianProfile ? "guardian" : ""}`}>✓</span>
+              {(Number(userObj?.is_verified) === 1 || isGuardianProfile || isArcadeProfile) && (
+                <VineVerificationBadge
+                  variant={isArcadeProfile ? "arcade" : isGuardianProfile ? "guardian" : "verified"}
+                  size={22}
+                  label={isArcadeProfile ? "Vine Arcade verified" : "Verified"}
+                />
               )}
             </h2>
 
@@ -2765,17 +2774,10 @@ export default function VineProfile() {
                                 >
                                   <span>{comment.display_name || comment.username}</span>
                                   {(Number(comment.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(comment.username || "").toLowerCase())) && (
-                                    <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(String(comment.username || "").toLowerCase()) ? "guardian" : ""}`}>
-                                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                                        <path
-                                          d="M20 6L9 17l-5-5"
-                                          stroke="white"
-                                          strokeWidth="3"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        />
-                                      </svg>
-                                    </span>
+                                    <VineVerificationBadge
+                                      variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(comment.username || "").toLowerCase()) ? "guardian" : "verified"}
+                                      size={16}
+                                    />
                                   )}
                                 </span>
                                 <p className="comment-text">{comment.content}</p>

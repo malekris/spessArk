@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import "./VineSearch.css";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
@@ -99,17 +100,10 @@ export default function VineSearch() {
                         {user.display_name || user.username}
                       </span>
                       {(Number(user.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(user.username || "").toLowerCase())) && (
-                        <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(String(user.username || "").toLowerCase()) ? "guardian" : ""}`}>
-                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                            <path
-                              d="M20 6L9 17l-5-5"
-                              stroke="white"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </span>
+                        <VineVerificationBadge
+                          variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(user.username || "").toLowerCase()) ? "guardian" : "verified"}
+                          size={16}
+                        />
                       )}
                     </strong>
                     <span>@{user.username}</span>
@@ -156,17 +150,10 @@ export default function VineSearch() {
                   {user.display_name || user.username}
                 </span>
                 {(Number(user.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(user.username || "").toLowerCase())) && (
-                  <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(String(user.username || "").toLowerCase()) ? "guardian" : ""}`}>
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                      <path
-                        d="M20 6L9 17l-5-5"
-                        stroke="white"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
+                  <VineVerificationBadge
+                    variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(user.username || "").toLowerCase()) ? "guardian" : "verified"}
+                    size={16}
+                  />
                 )}
               </strong>
               <span>@{user.username}</span>
@@ -216,17 +203,10 @@ export default function VineSearch() {
                     {post.display_name || post.username}
                   </span>
                   {(Number(post.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(String(post.username || "").toLowerCase())) && (
-                    <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(String(post.username || "").toLowerCase()) ? "guardian" : ""}`}>
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                        <path
-                          d="M20 6L9 17l-5-5"
-                          stroke="white"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
+                    <VineVerificationBadge
+                      variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(String(post.username || "").toLowerCase()) ? "guardian" : "verified"}
+                      size={16}
+                    />
                   )}
                 </div>
                 <div className="search-classic-meta">

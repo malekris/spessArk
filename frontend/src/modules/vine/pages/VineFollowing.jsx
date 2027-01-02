@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import "./VineFollowing.css"; // Reuse the same CSS for consistency
 import useWindowedList from "../../../hooks/useWindowedList";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const DEFAULT_AVATAR = "/default-avatar.png";
@@ -182,17 +183,10 @@ export default function VineFollowing() {
                         {resolvedName}
                       </span>
                         {(Number(u.is_verified) === 1 || hasSpecialVerifiedBadge(u.username)) && (
-                          <span className={`verified ${hasSpecialVerifiedBadge(u.username) ? "guardian" : ""}`}>
-                            <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                              <path
-                                d="M20 6L9 17l-5-5"
-                                stroke="white"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
+                          <VineVerificationBadge
+                            variant={hasSpecialVerifiedBadge(u.username) ? "guardian" : "verified"}
+                            size={16}
+                          />
                         )}
                       </strong>
                       <span className="handle">@{u.username}</span>

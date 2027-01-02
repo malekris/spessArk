@@ -46,6 +46,8 @@ export default function createVineDelightRouter({
   deleteCloudinaryByUrl,
   emitVineFeedUpdated,
   clearVineReadCache,
+  onArcadeProgress,
+  onArcadeOpened,
 }) {
   const router = express.Router();
   let gamesSchemaPromise;
@@ -83,6 +85,11 @@ export default function createVineDelightRouter({
         played_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY vine_game_play_session (user_id, session_key),
         INDEX vine_game_plays_recent (id)
+      )
+    `); await db.query(`
+      CREATE TABLE IF NOT EXISTS vine_arcade_visits (
+        user_id INT NOT NULL PRIMARY KEY,
+        first_opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `); await db.query(`
       CREATE TABLE IF NOT EXISTS vine_game_live_presence (
@@ -281,6 +288,25 @@ export default function createVineDelightRouter({
       const page = rows.slice(0, 20);
       return res.json({ entries: page, nextCursor: rows.length > 20 ? page.at(-1).id : null });
     } catch (error) { console.error('Vine recent game plays error:', error); return res.status(500).json({ message: 'Could not load recent players' }); }
+  });
+
+  router.post('/games/open', authenticate, async (req, res) => {
+    try {
+      await ensureGamesSchema();
+      const userId = Number(req.user.id);
+      const [result] = await db.query(
+        'INSERT IGNORE INTO vine_arcade_visits (user_id) VALUES (?)',
+        [userId]
+      );
+      const firstOpen = Number(result?.affectedRows || 0) === 1;
+      if (firstOpen) {
+        void onArcadeOpened?.({ userId });
+      }
+      return res.status(firstOpen ? 201 : 200).json({ success: true, firstOpen });
+    } catch (error) {
+      console.error('Vine arcade open tracking error:', error);
+      return res.status(500).json({ message: 'Could not open Vine Games' });
+    }
   });
 
   router.post('/games/recent-plays', authenticate, async (req, res) => {
@@ -800,6 +826,13 @@ export default function createVineDelightRouter({
         await connection.query('UPDATE vine_arcade_sessions SET points = GREATEST(points, ?) WHERE user_id = ? AND session_id = ? AND game = ?', [session.points, userId, session.id, session.game]);
       }
       await connection.commit();
+      for (const session of sessions) {
+        void onArcadeProgress?.({
+          userId,
+          game: session.game,
+          score: Number.isSafeInteger(session.points) ? session.points : null,
+        });
+      }
       return res.json({ total: totals.reduce((sum, entry) => sum + Number(entry.points), 0) + earned });
     } catch (error) {
       if (connection) await connection.rollback();
@@ -856,6 +889,18 @@ export default function createVineDelightRouter({
         else if (game === 'survival') historicalScore = score;
         await db.query('INSERT INTO vine_arcade_totals (user_id, game, points) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE points = GREATEST(points, VALUES(points))', [userId, game, historicalScore]);
       }
+      void onArcadeProgress?.({
+        userId,
+        game,
+        score: Number.isSafeInteger(score) ? score : null,
+        level: Number.isSafeInteger(level)
+          ? level
+          : game === 'slice' && Number.isSafeInteger(slice_level)
+          ? slice_level
+          : game === 'survival' && Number.isSafeInteger(survival_level)
+          ? survival_level
+          : null,
+      });
       return res.json({ success: true });
     } catch (error) { console.error('Vine games save error:', error); return res.status(500).json({ message: 'Could not save game progress' }); }
   });

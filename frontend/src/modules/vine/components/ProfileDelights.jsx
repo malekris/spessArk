@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./ProfileDelights.css";
+import VineVerificationBadge from "./VineVerificationBadge";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 const DEFAULT_AVATAR = "/default-avatar.png";
@@ -11,21 +12,11 @@ const hasSpecialVerifiedBadge = (username) =>
   );
 
 const GuestbookVerifiedMark = ({ special = false }) => (
-  <span
-    className={`profile-guestbook-verified${special ? " guardian" : ""}`}
-    aria-label="Verified"
-    title="Verified"
-  >
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M20 6 9 17l-5-5"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  </span>
+  <VineVerificationBadge
+    variant={special ? "guardian" : "verified"}
+    size={16}
+    label="Verified"
+  />
 );
 
 const asAvatarUrl = (url) => {

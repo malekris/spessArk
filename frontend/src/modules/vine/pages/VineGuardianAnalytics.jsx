@@ -12,6 +12,7 @@ import {
 import { primeVineAuthThemeCache } from "../utils/authTheme";
 import { convertHeicFileToJpeg, isHeicLikeFile } from "../utils/heic";
 import SpessNewsManager from "../components/SpessNewsManager";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import HomepageContentEditor from "../components/HomepageContentEditor";
 import SuspensionCountdown from "../components/SuspensionCountdown";
 import "./VineGuardianAnalytics.css";
@@ -2667,7 +2668,11 @@ export default function VineGuardianAnalytics() {
                           <strong>
                             {row.display_name || row.username}
                             {(Number(row.is_verified) === 1 || specialBadge) && (
-                              <span className={`guardian-verified ${specialBadge ? "guardian" : ""}`}>✓</span>
+                              <VineVerificationBadge
+                                variant={specialBadge ? "guardian" : "verified"}
+                                size={20}
+                                label={specialBadge ? "Vine Guardian verified" : "Verified"}
+                              />
                             )}
                           </strong>
                           <small>@{row.username}</small>
@@ -2722,7 +2727,11 @@ export default function VineGuardianAnalytics() {
                         <strong>
                           {row.display_name || row.username}
                           {(Number(row.is_verified) === 1 || specialBadge) && (
-                            <span className={`guardian-verified ${specialBadge ? "guardian" : ""}`}>✓</span>
+                            <VineVerificationBadge
+                              variant={specialBadge ? "guardian" : "verified"}
+                              size={20}
+                              label={specialBadge ? "Vine Guardian verified" : "Verified"}
+                            />
                           )}
                         </strong>
                         <small>@{row.username} • {row.device_label}</small>

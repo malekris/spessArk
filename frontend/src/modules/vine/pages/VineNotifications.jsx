@@ -7,6 +7,7 @@ import {
   isVineTokenExpired,
 } from "../utils/vineAuth";
 import { socket } from "../../../socket";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 
 const API = import.meta.env.VITE_API_BASE || "http://localhost:5001";
 
@@ -610,17 +611,10 @@ export default function VineNotifications() {
         >
           <span>{getActorDisplayName(n)}</span>
           {(Number(n.is_verified) === 1 || ["vine guardian","vine_guardian","vine news","vine_news"].includes(getActorUsername(n).toLowerCase())) && (
-            <span className={`verified ${["vine guardian","vine_guardian","vine news","vine_news"].includes(getActorUsername(n).toLowerCase()) ? "guardian" : ""}`}>
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none">
-                <path
-                  d="M20 6L9 17l-5-5"
-                  stroke="white"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
+            <VineVerificationBadge
+              variant={["vine guardian", "vine_guardian", "vine news", "vine_news"].includes(getActorUsername(n).toLowerCase()) ? "guardian" : "verified"}
+              size={16}
+            />
           )}
         </strong>{" "}
         {renderText(n)}

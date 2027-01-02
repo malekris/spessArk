@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useNearScreen from "../../../hooks/useNearScreen";
-
-const ORIGIN = import.meta.env.VITE_API_BASE || "http://localhost:5001";
+import VineVerificationBadge from "../components/VineVerificationBadge";
+import { resolveVineMediaUrl } from "../utils/vineMedia";
 
 // ────────────────────────────────────────────────
 //  IMAGE CAROUSEL COMPONENT
@@ -89,8 +89,7 @@ export default function ImageCarousel({
       behavior: "smooth",
     });
   };
-  const normalize = (src) =>
-    src.startsWith("http") ? src : `${ORIGIN}${src}`;
+  const normalize = resolveVineMediaUrl;
   const openViewerAt = (targetIndex) => {
     setCurrentIndex(targetIndex);
     setViewerCommentsOpen(false);
@@ -213,7 +212,7 @@ export default function ImageCarousel({
             onClick={() => onCommentAuthorClick?.(comment.username)}
           >
             {comment.display_name || comment.username || "Vine user"}
-            {Number(comment.is_verified) === 1 ? <span aria-label="Verified">✓</span> : null}
+            {Number(comment.is_verified) === 1 ? <VineVerificationBadge size={16} /> : null}
           </button>
           <p>{comment.content}</p>
           <time>{formatCommentTime(comment.created_at || comment.sort_time)}</time>

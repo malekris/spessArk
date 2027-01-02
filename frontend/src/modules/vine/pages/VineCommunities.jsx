@@ -8,6 +8,7 @@ import AssignmentCommandCenter from "../components/AssignmentCommandCenter";
 import AssignmentGradeHistory from "../components/AssignmentGradeHistory";
 import AssignmentGradebookExport from "../components/AssignmentGradebookExport";
 import AssignmentSubmissionNavigator from "../components/AssignmentSubmissionNavigator";
+import VineVerificationBadge from "../components/VineVerificationBadge";
 import VinePostCard from "./VinePostCard";
 import "./VineCommunities.css";
 import { loadPdfTools } from "../../../utils/loadPdfTools";
@@ -4682,7 +4683,7 @@ export default function VineCommunities() {
                                       <strong>
                                         {getUserDisplayName(user)}
                                         {Number(user.is_verified) === 1 && (
-                                          <span className="community-verified-badge" title="Verified">✓</span>
+                                          <VineVerificationBadge size={16} label="Verified" />
                                         )}
                                       </strong>
                                       <span>@{user.username}</span>
@@ -6044,7 +6045,7 @@ export default function VineCommunities() {
                                       <div className="member-name">
                                         {row.display_name || row.username}
                                         {Number(row.is_verified) === 1 && (
-                                          <span className="community-verified-badge" title="Verified">✓</span>
+                                          <VineVerificationBadge size={16} label="Verified" />
                                         )}
                                       </div>
                                       <div className="member-meta">@{row.username}</div>

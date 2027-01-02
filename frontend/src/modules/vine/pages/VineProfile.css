@@ -1110,6 +1110,11 @@
   box-shadow: 0 0 8px rgba(29, 155, 240, 0.6);
 }
 
+.verified.arcade {
+  background: #d4a017;
+  box-shadow: 0 0 8px rgba(212, 160, 23, 0.8);
+}
+
 .handle {
   font-size: 1.1rem;
   color: #064e3b;

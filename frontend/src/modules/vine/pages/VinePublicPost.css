@@ -208,6 +208,11 @@
   box-shadow: 0 10px 22px rgba(239, 68, 68, 0.24);
 }
 
+.vine-public-verified.arcade {
+  background: #d4a017;
+  box-shadow: 0 10px 22px rgba(212, 160, 23, 0.32);
+}
+
 .theme-dark .vine-classic-post-meta,
 .theme-dark .vine-classic-post-time {
   color: rgba(148, 163, 184, 0.94);

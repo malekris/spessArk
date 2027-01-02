@@ -616,6 +616,16 @@ export default function VineGames() {
       </section>}
       {tab === 'shop' && <section className="vine-games-shop" aria-labelledby="vine-shop-title">
         <div className="vine-shop-heading"><span className="vine-shop-icon" aria-hidden="true">🛍️</span><div><h2 id="vine-shop-title">Vine Shop</h2><p>Your play earns a little more.</p></div></div>
+        <section className="vine-shop-guide" aria-labelledby="vine-shop-guide-title">
+          <div className="vine-shop-guide-heading"><span aria-hidden="true">💡</span><div><small>QUICK START</small><h3 id="vine-shop-guide-title">How to use the Vine Shop</h3></div></div>
+          <ol>
+            <li><span aria-hidden="true">1</span><div><strong>Earn Vine Cash</strong><p>Every 10 lifetime arcade points gives you VC$10. Your balance is shown below and on your player card.</p></div></li>
+            <li><span aria-hidden="true">2</span><div><strong>Choose an item</strong><p>Read the card, check the price, then tap its <b>Buy</b> button. Purchases are added to your Inventory automatically.</p></div></li>
+            <li><span aria-hidden="true">3</span><div><strong>Load up before playing</strong><p>Consumables such as Zombix, power-ups, and SPESS Survival items must be purchased before you enter a game.</p></div></li>
+            <li><span aria-hidden="true">4</span><div><strong>Use your collectible in-game</strong><p>Fruit Slice items appear as tappable fruits. SPESS Survival items appear as collectibles from Level 5. Tap one to activate it.</p></div></li>
+          </ol>
+          <p className="vine-shop-guide-footnote">Frames, name effects, and trails are cosmetics. Buy them here, then equip them from their card.</p>
+        </section>
         <div className="vine-shop-balance"><span>Your Vine Cash</span><strong>{cashLabel}</strong><small>Every 10 lifetime leaderboard points earns VC$10.</small></div>
         {saleActive && <section className="vine-shop-sale-banner" aria-label="New Year Sale"><span className="vine-shop-sale-burst" aria-hidden="true">🎆</span><div><small>NEW YEAR SALE · LIMITED DROP</small><h3>Power up for half price</h3><p>Every Vine Shop item is 50% off through {NEW_YEAR_SALE_END_LABEL}.</p></div><strong>50%<small>OFF</small></strong></section>}
         {walletError ? <p role="status">Couldn’t load your balance. <button type="button" onClick={() => setWalletRetry((value) => value + 1)}>Retry</button></p> : !wallet ? <p role="status">Loading Vine Cash…</p> : <p>{wallet.score.toLocaleString()} saved arcade points · {10 - wallet.score % 10} points to your next VC$10.</p>}

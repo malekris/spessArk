@@ -213,6 +213,19 @@
 .vine-shop-icon { font-size: 2rem; }
 .vine-shop-heading h2 { margin: 0; font-size: 1.7rem; }
 .vine-shop-heading p { margin: 5px 0 0; color: #b7d3c1; font-size: .9rem; }
+.vine-shop-guide { margin-top: 20px; padding: 17px 18px; border: 1px solid #bef26466; border-radius: 18px; background: radial-gradient(circle at 90% 0%, #bef26418, transparent 46%), #123d31; }
+.vine-shop-guide-heading { display: flex; align-items: center; gap: 10px; }
+.vine-shop-guide-heading > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #bef26422; font-size: 1.25rem; }
+.vine-shop-guide-heading small { color: #bef264; font-size: .58rem; font-weight: 900; letter-spacing: .13em; }
+.vine-shop-guide-heading h3 { margin: 3px 0 0; color: #f2ffdf; font-size: 1.12rem; }
+.vine-shop-guide ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+.vine-shop-guide li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 9px; min-width: 0; }
+.vine-shop-guide li > span { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #bef26477; border-radius: 50%; color: #122417; background: #bef264; font-size: .75rem; font-weight: 950; }
+.vine-shop-guide li strong { color: #efffd7; font-size: .82rem; }
+.vine-shop-guide li p { margin: 3px 0 0; color: #b8d9c6; font-size: .7rem; line-height: 1.45; }
+.vine-shop-guide li b { color: #e8ff9d; }
+.vine-shop-guide-footnote { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid #b8d9c622; color: #cbe4d2; font-size: .7rem; line-height: 1.45; }
+@media (max-width: 480px) { .vine-shop-guide { padding: 15px; }.vine-shop-guide ol { grid-template-columns: 1fr; gap: 10px; }.vine-shop-guide li p { font-size: .68rem; } }
 .vine-shop-balance { display: grid; gap: 10px; margin-top: 24px; padding: 22px; border: 1px solid #bce88859; border-radius: 18px; background: radial-gradient(ellipse at top right, #b6ef6a19, transparent 70%), #164c38; }
 .vine-shop-balance > span { color: #d2e9b9; font-size: .8rem; }
 .vine-shop-balance strong { color: #dcffac; font-size: clamp(1.8rem, 6vw, 2.6rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

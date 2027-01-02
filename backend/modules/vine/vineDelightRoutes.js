@@ -589,7 +589,7 @@ export default function createVineDelightRouter({
   });
 
   router.post('/games/shop/powerup', authenticate, async (req, res) => {
-    const { item, requestId } = req.body || {};
+    const { action = 'buy', item, requestId } = req.body || {};
     const catalog = {
       'bomb-shield': { column: 'bomb_shield', label: 'Bomb Shield', originalPrice: 500 },
       'combo-juice': { column: 'combo_juice', label: 'Combo Juice', originalPrice: 700 },
@@ -597,7 +597,7 @@ export default function createVineDelightRouter({
     };
     const product = catalog[item];
     const price = product ? newYearSalePrice(product.originalPrice) : 0;
-    if (!product || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
+    if (!product || !['buy', 'use'].includes(action) || typeof requestId !== 'string' || !/^[a-z0-9:_-]{1,64}$/i.test(requestId)) {
       return res.status(400).json({ message: 'Invalid power-up request' });
     }
     let connection;
@@ -615,22 +615,35 @@ export default function createVineDelightRouter({
         return res.status(409).json({ message: 'This request was already used for another power-up.' });
       }
       if (!previous.length) {
-        const wallet = await walletFor(connection, userId);
-        if (wallet.balance < price) {
-          await connection.rollback();
-          return res.status(409).json({ message: `You need VC$${price.toLocaleString()} to buy ${product.label}.` });
+        if (action === 'buy') {
+          const wallet = await walletFor(connection, userId);
+          if (wallet.balance < price) {
+            await connection.rollback();
+            return res.status(409).json({ message: `You need VC$${price.toLocaleString()} to buy ${product.label}.` });
+          }
+          await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
+          await connection.query(`UPDATE vine_game_powerups SET ${product.column} = ${product.column} + 1 WHERE user_id = ?`, [userId]);
+        } else {
+          const [consumed] = await connection.query(
+            `UPDATE vine_game_powerups
+             SET ${product.column} = ${product.column} - 1
+             WHERE user_id = ? AND ${product.column} > 0`,
+            [userId]
+          );
+          if (Number(consumed?.affectedRows || 0) !== 1) {
+            await connection.rollback();
+            return res.status(409).json({ message: `No ${product.label} uses are loaded. Buy one in Vine Shop first.` });
+          }
         }
-        await connection.query('UPDATE vine_game_shop SET spent = spent + ? WHERE user_id = ?', [price, userId]);
-        await connection.query(`UPDATE vine_game_powerups SET ${product.column} = ${product.column} + 1 WHERE user_id = ?`, [userId]);
         await connection.query('INSERT INTO vine_game_powerup_requests (user_id, request_id, item) VALUES (?, ?, ?)', [userId, requestId, item]);
       }
       const updated = await walletFor(connection, userId);
       await connection.commit();
-      return res.json({ ...updated, purchasedPowerup: item });
+      return res.json({ ...updated, ...(action === 'use' ? { usedPowerup: item } : { purchasedPowerup: item }) });
     } catch (error) {
       if (connection) await connection.rollback();
-      console.error('Vine power-up purchase error:', error);
-      return res.status(500).json({ message: 'Could not add this power-up to your inventory. Please try again.' });
+      console.error(`Vine power-up ${action} error:`, error);
+      return res.status(500).json({ message: action === 'use' ? 'Could not activate this power-up. Please try again.' : 'Could not add this power-up to your inventory. Please try again.' });
     } finally { connection?.release(); }
   });
 

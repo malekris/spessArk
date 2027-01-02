@@ -350,7 +350,7 @@ export default function VineGames() {
     powerupPending.current = true;
     setPowerupBusy(item);
     setShopMessage('');
-    const requestId = powerupRequests.current[item] ||= createClientRequestId(`powerup-${item}`);
+    const requestId = powerupRequests.current[`buy:${item}`] ||= createClientRequestId(`powerup-buy-${item}`);
     try {
       const response = await fetch(`${API}/api/vine/games/shop/powerup`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -359,13 +359,33 @@ export default function VineGames() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || `Could not buy ${product.name}.`);
       setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
-      delete powerupRequests.current[item];
+      delete powerupRequests.current[`buy:${item}`];
       setShopMessage(`${product.name} added to your Fruit Slice loadout.`);
     } catch (error) {
       setShopMessage(error.message || `Could not buy ${product.name}. Please try again.`);
     } finally {
       powerupPending.current = false;
       setPowerupBusy('');
+    }
+  };
+  const usePowerup = async (item) => {
+    const product = POWERUPS.find((powerup) => powerup.id === item);
+    if (!product || powerupPending.current) return null;
+    powerupPending.current = true;
+    const requestKey = `use:${item}`;
+    const requestId = powerupRequests.current[requestKey] ||= createClientRequestId(`powerup-use-${item}`);
+    try {
+      const response = await fetch(`${API}/api/vine/games/shop/powerup`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'use', item, requestId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || `Could not activate ${product.name}.`);
+      setWallet(data); setWalletError(false); setWalletRetry((value) => value + 1);
+      delete powerupRequests.current[requestKey];
+      return data;
+    } finally {
+      powerupPending.current = false;
     }
   };
   const updateSpecialItem = async (item, action = 'buy', explicitRequestId = '') => {
@@ -619,7 +639,7 @@ export default function VineGames() {
         {game === "warfare" && <VineWarfare points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "garden" && <GardenBuilder points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "survival" && <SpessSurvival progress={progress} save={save} saving={saving} pendingSave={pendingSave} points={points} survivalItems={wallet?.survivalItems || {}} onUseSurvivalItem={async (item) => { const key = `use:${item}`; const requestId = survivalItemRequests.current[key] ||= createClientRequestId(`survival-use-${item}`); const data = await updateSurvivalItem(item, 'use', requestId); if (!data?.usedSurvivalItem) throw new Error('Could not activate this SPESS Survival item.'); return data; }} />}
-        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} sliceTrail={wallet?.cosmetics?.equipped?.trail || ''} superKnife={Boolean(wallet?.superKnife?.equipped)} knifeRemaining={wallet?.superKnife?.remaining || 0} onConsumeKnife={async (roundId) => Boolean((await requestKnife('consume', roundId)).knifeRound?.active)} zombixRemaining={wallet?.zombix?.remaining || 0} onRevive={() => updateZombix('revive')} onPrepareZombix={openShop} specialItems={wallet?.specialItems || {}} onUseSpecialItem={async (item) => { const key = `use:${item}`; const requestId = specialItemRequests.current[key] ||= createClientRequestId(`special-use-${item}`); const data = await updateSpecialItem(item, 'use', requestId); if (!data?.usedSpecialItem) throw new Error('Could not activate this item. Please try again.'); return data; }} onExitGame={() => { setRunning(false); setGame(''); }} />}
+        {game === "slice" && <FruitSlice points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} username={username} sliceTrail={wallet?.cosmetics?.equipped?.trail || ''} superKnife={Boolean(wallet?.superKnife?.equipped)} knifeRemaining={wallet?.superKnife?.remaining || 0} onConsumeKnife={async (roundId) => Boolean((await requestKnife('consume', roundId)).knifeRound?.active)} zombixRemaining={wallet?.zombix?.remaining || 0} onRevive={() => updateZombix('revive')} onPrepareZombix={openShop} specialItems={wallet?.specialItems || {}} onUseSpecialItem={async (item) => { const key = `use:${item}`; const requestId = specialItemRequests.current[key] ||= createClientRequestId(`special-use-${item}`); const data = await updateSpecialItem(item, 'use', requestId); if (!data?.usedSpecialItem) throw new Error('Could not activate this item. Please try again.'); return data; }} powerups={wallet?.powerups || {}} onUsePowerup={usePowerup} onExitGame={() => { setRunning(false); setGame(''); }} />}
         {game === "stack" && <VineStack points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "hoops" && <VineHoops points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}
         {game === "blocks" && <VineBlocks points={points} progress={progress} save={save} saving={saving} pendingSave={pendingSave} />}

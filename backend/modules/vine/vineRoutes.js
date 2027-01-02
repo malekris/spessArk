@@ -5104,6 +5104,7 @@ const ensureArcadeAutomationSchema = async () => {
   const dbName = await getDbName();
   await ensureColumnExists(dbName, "vine_arcade_broadcasts", "post_id", "INT NULL");
   await ensureColumnExists(dbName, "vine_arcade_broadcasts", "image_url", "VARCHAR(1000) NULL");
+  await ensureColumnExists(dbName, "vine_arcade_broadcasts", "mentions_notified_at", "DATETIME NULL");
   arcadeAutomationSchemaReady = true;
 };
 
@@ -5137,6 +5138,41 @@ const getOrCreateArcadeBotUserId = async () => {
     [botUsername, hash]
   );
   return Number(inserted.insertId);
+};
+
+const deliverArcadePostMentions = async ({ postId, botUserId, content }) => {
+  const safePostId = Number(postId || 0);
+  const postContent = String(content || "").slice(0, 1900);
+  const mentions = extractMentions(postContent);
+  if (!safePostId || !botUserId || !mentions.length) {
+    return { succeeded: true, notifiedCount: 0 };
+  }
+
+  // Tag indexing and notification delivery are intentionally independent. A
+  // tag-table migration issue must not prevent the notification inbox from
+  // receiving a mention, and vice versa.
+  try {
+    await syncPostTagLinks({ postId: safePostId, actorId: botUserId, content: postContent });
+  } catch (tagErr) {
+    console.warn("Vine Arcade tag indexing skipped:", tagErr?.message || tagErr);
+  }
+
+  try {
+    const notifiedCount = await notifyMentions({
+      mentions,
+      actorId: botUserId,
+      postId: safePostId,
+      commentId: null,
+      type: "mention_post",
+      // Boot backfills can revisit a broadcast after a deploy. Never duplicate
+      // the same bot mention in a player's inbox.
+      dedupe: true,
+    });
+    return { succeeded: true, notifiedCount };
+  } catch (notificationErr) {
+    console.warn("Vine Arcade mention notifications skipped:", notificationErr?.message || notificationErr);
+    return { succeeded: false, notifiedCount: 0 };
+  }
 };
 
 const formatArcadeAnnouncementScore = (value) =>
@@ -5305,24 +5341,12 @@ const publishArcadeStatus = async ({
       "UPDATE vine_arcade_broadcasts SET status_id = ?, post_id = ? WHERE event_key = ? AND channel = 'status'",
       [statusId, postId, eventKey]
     );
-    // Arcade recaps include @handles so they render as real tags in the feed,
-    // not just plain text. Keep tagging best-effort so a privacy/schema issue
-    // never prevents the announcement itself from being published.
-    try {
-      const postContent = String(content).slice(0, 1900);
-      const mentions = extractMentions(postContent);
-      if (mentions.length) {
-        await syncPostTagLinks({ postId, actorId: botUserId, content: postContent });
-        await notifyMentions({
-          mentions,
-          actorId: botUserId,
-          postId,
-          commentId: null,
-          type: "mention_post",
-        });
-      }
-    } catch (tagErr) {
-      console.warn("Vine Arcade announcement tags skipped:", tagErr?.message || tagErr);
+    const mentionDelivery = await deliverArcadePostMentions({ postId, botUserId, content });
+    if (mentionDelivery.succeeded) {
+      await db.query(
+        "UPDATE vine_arcade_broadcasts SET mentions_notified_at = NOW() WHERE event_key = ? AND channel = 'status'",
+        [eventKey]
+      );
     }
     emitVineStatusUpdated({ type: "created", statusId, userId: botUserId });
     emitVineFeedUpdated({ type: "post_created", postId, authorId: botUserId });
@@ -5565,21 +5589,42 @@ const backfillArcadeFeedPosts = async () => {
   const botUserId = await getOrCreateArcadeBotUserId();
   const [rows] = await db.query(
     `
-    SELECT id, content, created_at
+    SELECT id, content, created_at, post_id
     FROM vine_arcade_broadcasts
-    WHERE channel = 'status' AND status_id IS NOT NULL AND post_id IS NULL
+    WHERE channel = 'status'
+      AND status_id IS NOT NULL
+      AND mentions_notified_at IS NULL
     ORDER BY id ASC
     LIMIT 100
     `
   );
   for (const row of rows || []) {
     try {
-      const [postResult] = await db.query(
-        "INSERT INTO vine_posts (user_id, content, created_at) VALUES (?, ?, ?)",
-        [botUserId, String(row.content || "").slice(0, 1900), row.created_at]
-      );
-      await db.query("UPDATE vine_arcade_broadcasts SET post_id = ? WHERE id = ? AND post_id IS NULL", [postResult.insertId, row.id]);
-      emitVineFeedUpdated({ type: "post_created", postId: postResult.insertId, authorId: botUserId });
+      let postId = Number(row.post_id || 0);
+      if (!postId) {
+        const [postResult] = await db.query(
+          "INSERT INTO vine_posts (user_id, content, created_at) VALUES (?, ?, ?)",
+          [botUserId, String(row.content || "").slice(0, 1900), row.created_at]
+        );
+        postId = Number(postResult.insertId || 0);
+        await db.query(
+          "UPDATE vine_arcade_broadcasts SET post_id = ? WHERE id = ? AND post_id IS NULL",
+          [postId, row.id]
+        );
+        emitVineFeedUpdated({ type: "post_created", postId, authorId: botUserId });
+      }
+
+      const mentionDelivery = await deliverArcadePostMentions({
+        postId,
+        botUserId,
+        content: row.content,
+      });
+      if (mentionDelivery.succeeded) {
+        await db.query(
+          "UPDATE vine_arcade_broadcasts SET mentions_notified_at = NOW() WHERE id = ? AND mentions_notified_at IS NULL",
+          [row.id]
+        );
+      }
     } catch (err) {
       console.warn("Vine Arcade feed backfill skipped:", err?.message || err);
     }
@@ -7215,8 +7260,8 @@ const resolveAtAllTargetIds = async ({ actorId, postId }) => {
   return followers.map((f) => Number(f.user_id)).filter((id) => Number.isFinite(id));
 };
 
-const notifyMentions = async ({ mentions, actorId, postId, commentId, type }) => {
-  if (!mentions?.length) return;
+const notifyMentions = async ({ mentions, actorId, postId, commentId, type, dedupe = false }) => {
+  if (!mentions?.length) return 0;
   await ensureAdvancedSettingsSchema();
   const mentionSet = new Set((mentions || []).map((m) => String(m || "").toLowerCase()).filter(Boolean));
   const hasAtAll = mentionSet.has("all");
@@ -7249,6 +7294,7 @@ const notifyMentions = async ({ mentions, actorId, postId, commentId, type }) =>
     new Map(userRows.map((u) => [Number(u.id), u])).values()
   );
 
+  let notifiedCount = 0;
   for (const user of users) {
     if (Number(user.id) === Number(actorId)) continue;
     if (await isUserBlocked(user.id, actorId)) continue;
@@ -7273,6 +7319,23 @@ const notifyMentions = async ({ mentions, actorId, postId, commentId, type }) =>
       if (!isFollower?.ok) continue;
     }
 
+    if (dedupe) {
+      const [[existingNotification]] = await db.query(
+        `
+        SELECT id
+        FROM vine_notifications
+        WHERE user_id = ?
+          AND actor_id = ?
+          AND type = ?
+          AND post_id <=> ?
+          AND comment_id <=> ?
+        LIMIT 1
+        `,
+        [user.id, actorId, type, postId || null, commentId || null]
+      );
+      if (existingNotification?.id) continue;
+    }
+
     await db.query(
       `INSERT INTO vine_notifications (user_id, actor_id, type, post_id, comment_id)
        VALUES (?, ?, ?, ?, ?)`,
@@ -7280,7 +7343,13 @@ const notifyMentions = async ({ mentions, actorId, postId, commentId, type }) =>
     );
 
     io.to(`user-${user.id}`).emit("notification");
+    notifiedCount += 1;
   }
+
+  if (notifiedCount > 0) {
+    clearVineReadCache("notifications", "notifications-unread", "notifications-unseen");
+  }
+  return notifiedCount;
 };
 
 const resolveEligiblePostTagUserIds = async ({ mentions, actorId }) => {

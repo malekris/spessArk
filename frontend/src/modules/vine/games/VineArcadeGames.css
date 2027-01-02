@@ -4,6 +4,8 @@
 .garden-styles { display: flex; gap: 7px; margin-top: 12px; }.garden-styles button { flex: 1; min-width: 0; padding: 7px 3px; border: 1px solid #8ec7a0; border-radius: 12px; background: #ffffff12; color: #eaffdc; font-size: 1.4rem; cursor: pointer; }.garden-styles button[aria-pressed="true"] { border-color: #bef264; background: #bef26424; }.garden-styles button:disabled { opacity: .5; }.garden-styles small { display: block; font-size: .6rem; font-weight: 800; }
 .stack-stage { position: relative; height: 230px; overflow: hidden; border-radius: 18px; background: linear-gradient(#a3dbc6, #e5f5d2); }.stack-stage > span { position: absolute; top: 12px; right: 16px; font-size: 1.8rem; }.stack-block { position: absolute; height: 40px; border: 2px solid #edc46c; border-radius: 7px; background: linear-gradient(#d89552, #a65c35); box-shadow: inset 0 -5px #8b4a2d33; }.stack-moving { top: 40px; }.stack-base { bottom: 32px; }.stack-stage::after { content: ''; position: absolute; bottom: 0; width: 100%; height: 32px; background: #347a4b; }
 .slice-stage { position: relative; height: 270px; overflow: hidden; border-radius: 18px; background: radial-gradient(circle at 50% 80%, #347d54, #0a4937); touch-action: none; }.slice-stage > span { position: absolute; inset: 0; display: grid; place-items: center; color: #dcfce7; font-weight: 900; }.slice-stage button { position: absolute; padding: 0; border: 0; background: transparent; font-size: 2.6rem; cursor: crosshair; touch-action: none; animation: slice-pop .3s ease-out; }@keyframes slice-pop { from { transform: scale(.4); } to { transform: scale(1); } }
+.slice-stage-magnet::after { content: '🧲'; position: absolute; left: 50%; top: 42%; z-index: 1; transform: translate(-50%, -50%); width: 64px; height: 64px; display: grid; place-items: center; border: 2px dashed #a5f3fc99; border-radius: 50%; background: #0e749933; font-size: 1.25rem; pointer-events: none; animation: slice-magnet-pulse .8s ease-in-out infinite alternate; }
+@keyframes slice-magnet-pulse { from { opacity: .35; transform: translate(-50%, -50%) scale(.9); } to { opacity: .75; transform: translate(-50%, -50%) scale(1.08); } }
 .slice-stage .slice-mystery { filter: drop-shadow(0 0 9px #fff19a) drop-shadow(0 0 16px #e6ff72); }.slice-stage-frozen { box-shadow: inset 0 0 0 3px #a6ebff, inset 0 0 45px #9deeff88; background: radial-gradient(circle at 50% 80%, #4d9eaf, #07516a); }.slice-freeze-badge { position: absolute; top: 10px; left: 50%; z-index: 2; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: #e9fcff; color: #07516a; font-size: .67rem; font-weight: 900; letter-spacing: .06em; pointer-events: none; white-space: nowrap; }.arcade-game .slice-power-message { min-height: 1.5em; margin: 8px 0 0; color: #dbfbb5; font-size: .78rem; font-weight: 800; text-align: center; }
 .slice-whats-new { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid #c8f28c88; border-radius: 15px; background: linear-gradient(120deg, #255f3a, #294f41); color: #f2ffe7; }.slice-whats-new > div { flex: 1; min-width: 0; }.slice-whats-new strong { color: #e8ffbc; }.slice-whats-new p { margin: 5px 0 0; color: #d8f3db; font-size: .8rem; line-height: 1.5; }.slice-whats-new button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #ffffff1c; color: #f1fff1; cursor: pointer; }.slice-whats-new button:focus-visible { outline: 2px solid #bef264; outline-offset: 2px; }
 .slice-stage .slice-mystery::after { content: '?'; position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #f8ef83; color: #473500; font-size: .8rem; font-weight: 900; }
@@ -56,8 +58,12 @@
 .slice-knife-status.active { border-color: #ddb9ff; background: linear-gradient(110deg, #533272, #342c59); color: #f4e7ff; box-shadow: inset 0 1px #ffffff18; }
 .slice-dagger-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding: 9px 12px; border: 1px solid #ffd98b99; border-radius: 12px; background: linear-gradient(110deg, #503a27, #3d2d45); color: #fff0c4; font-size: .75rem; box-shadow: 0 0 18px #f6b9582b; }
 .slice-dagger-status > span:last-child { margin-left: auto; font-weight: 800; }
+.slice-powerup-status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; margin-top: 8px; padding: 7px 10px; border: 1px solid #9de8ff66; border-radius: 12px; background: linear-gradient(110deg, #163c50, #24345a); color: #e0f7ff; font-size: .72rem; font-weight: 850; box-shadow: 0 0 18px #67e8f933; }
+.slice-powerup-status span { white-space: nowrap; }
 
 .slice-zombix-inventory { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 7px 3px; color: #a5f3d5; font-size: .75rem; font-weight: 800; }
+.slice-powerup-inventory { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; padding: 0 3px 7px; color: #d9f99d; font-size: .68rem; font-weight: 800; }
+.slice-powerup-inventory span { padding: 3px 7px; border: 1px solid #b7f58c33; border-radius: 999px; background: #ffffff0a; }
 .slice-revive-card { padding: 14px; margin: 10px 0; border: 1px solid #6ee7b7; border-radius: 14px; background: linear-gradient(120deg, #174d40, #183e51); color: #eafff6; }
 .slice-revive-card > strong { display: block; font-size: 1rem; }
 .slice-revive-card p { margin: 7px 0 10px; font-size: .8rem; line-height: 1.45; color: #c8f5e4; }
@@ -78,11 +84,18 @@
 .slice-stage button.slice-special-yigas-dagger { filter: drop-shadow(0 0 8px #d7f58a) drop-shadow(0 0 19px #b5ed65); }
 .slice-stage button.slice-special-onahs-dagger { filter: drop-shadow(0 0 8px #9ed9ff) drop-shadow(0 0 19px #69a7ff); }
 .slice-stage button.slice-special-gideons-rain { filter: drop-shadow(0 0 8px #a8f6ff) drop-shadow(0 0 20px #4bc4ff); }
+.slice-stage button.slice-powerup-pickup { font-size: 2.85rem; filter: drop-shadow(0 0 8px #baf7ff) drop-shadow(0 0 18px #61dafb); animation: slice-powerup-pulse 1s ease-in-out infinite alternate; }
+.slice-stage button.slice-powerup-bomb-shield { filter: drop-shadow(0 0 8px #d9f99d) drop-shadow(0 0 19px #84cc16); }
+.slice-stage button.slice-powerup-combo-juice { filter: drop-shadow(0 0 8px #f9a8d4) drop-shadow(0 0 19px #f472b6); }
+.slice-stage button.slice-powerup-fruit-magnet { filter: drop-shadow(0 0 8px #a5f3fc) drop-shadow(0 0 19px #22d3ee); }
 @keyframes slice-special-pulse { from { transform: scale(.88) rotate(-5deg); } to { transform: scale(1.1) rotate(5deg); } }
+@keyframes slice-powerup-pulse { from { transform: scale(.86) rotate(-3deg); } to { transform: scale(1.12) rotate(3deg); } }
 @keyframes slice-leaf-drift { from { transform: translate(0, 0) rotate(-15deg); opacity: .9; } to { transform: translate(-8px, -9px) rotate(25deg); opacity: .35; } }
 @keyframes slice-neon-twinkle { from { transform: scale(.65); opacity: .45; } to { transform: scale(1.25); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .slice-stage button.slice-trail-leaf::before, .slice-stage button.slice-trail-neon::before { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .slice-stage button.slice-special-pickup { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .slice-stage button.slice-powerup-pickup { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .slice-stage-magnet::after { animation: none; } }
 
 .slice-mode-picker { margin: 16px 0 0; padding: 13px; border: 1px solid #a6e9c444; border-radius: 16px; background: #ffffff08; }
 .slice-section-label { display: block; margin-bottom: 9px; color: #bef264; font-size: .62rem; font-weight: 900; letter-spacing: .14em; }
